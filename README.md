@@ -1,34 +1,46 @@
-# qshap: Feature-Specific $R^2$ Values for Boosting Trees in R
+<h1 align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/figures/qshap-logo-dark.png">
+    <source media="(prefers-color-scheme: light)" srcset="docs/figures/qshap-logo.png">
+    <img src="docs/figures/qshap-logo.png" width="146" alt="Q-SHAP">
+  </picture>
+</h1>
 
-[![CRAN status](https://www.r-pkg.org/badges/version/qshap)](https://CRAN.R-project.org/package=qshap)
-[![Total downloads](https://cranlogs.r-pkg.org/badges/grand-total/qshap?color=blue)](https://cran.r-project.org/package=qshap)
-[![Downloads per month](https://cranlogs.r-pkg.org/badges/qshap)](https://cran.r-project.org/package=qshap)
-[![R-hub](https://github.com/catstats/Q-SHAP_R/actions/workflows/rhub.yaml/badge.svg)](https://github.com/catstats/Q-SHAP_R/actions/workflows/rhub.yaml)
-[![License: GPL v2+](https://img.shields.io/badge/License-GPL%20v2+-blue.svg)](https://www.gnu.org/licenses/gpl-2.0)
-[![DOI](https://img.shields.io/badge/DOI-10.48550%2FarXiv.2407.03515-B31B1B.svg)](https://doi.org/10.48550/arXiv.2407.03515)
+<p align="center"><strong>Feature-specific R² for tree ensembles in R</strong></p>
 
-This R package computes feature-specific $R^2$ values using Shapley decomposition of the total $R^2$ for Boosting Trees in polynomial time based on the [paper](https://dl.acm.org/doi/10.5555/3762387.3762469)
+<p align="center">
+  <a href="https://cran.r-project.org/package=qshap"><img src="https://www.r-pkg.org/badges/version/qshap" alt="CRAN version"></a>
+  <a href="https://cran.r-project.org/package=qshap"><img src="https://cranlogs.r-pkg.org/badges/grand-total/qshap?color=blue" alt="Total CRAN downloads"></a>
+  <a href="https://github.com/catstats/Q-SHAP_R/actions/workflows/rhub.yaml"><img src="https://github.com/catstats/Q-SHAP_R/actions/workflows/rhub.yaml/badge.svg" alt="R-hub checks"></a>
+  <a href="https://www.gnu.org/licenses/old-licenses/gpl-2.0.html"><img src="https://img.shields.io/badge/license-GPL%20v2%2B-6254bf" alt="License: GPL v2 or later"></a>
+  <a href="https://arxiv.org/abs/2608.24104v2"><img src="https://img.shields.io/badge/arXiv-software%20paper-b02071" alt="Software paper on arXiv"></a>
+</p>
 
-Currently supports **XGBoost**, **LightGBM**, and **CatBoost** models.
+<p align="center"><a href="#installation">Install</a> · <a href="#quick-start-with-xgboost">Quick start</a> · <a href="#api-reference">API</a> · <a href="#citation">Cite</a> · <a href="https://github.com/catstats/Q-SHAP">Python package</a></p>
 
-## Key Features
+Q-SHAP uses an exact, polynomial-time Shapley decomposition to measure how much each feature contributes to a tree ensemble’s R².
 
-- **Fast computation**: Polynomial time complexity for Shapley value calculation
-- **Multiple models**: Support for XGBoost, LightGBM, and CatBoost
-- **Parallel processing**: Built-in support for multi-core processing
-- **Rich visualizations**: Multiple plot types for interpreting results
-- **Memory efficient**: Options for sampling large datasets
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/figures/california-rsq-dark.png">
+    <source media="(prefers-color-scheme: light)" srcset="docs/figures/california-rsq.png">
+    <img src="docs/figures/california-rsq.png" width="840" alt="California housing. Model R² is 0.765 for the fitted XGBoost model. Median income contributes 0.466 and ocean proximity contributes 0.115.">
+  </picture>
+</p>
+
+In the California housing example, median income and ocean proximity together account for **76% of the fitted model’s R²**. [See the case study](https://arxiv.org/html/2608.24104v2)
+
+The R package supports **XGBoost**, **LightGBM**, and **CatBoost** regression models. Explore [plots](#visualization-options), [parallel processing](#parallel-processing), and [sampling for large datasets](#sampling-large-datasets).
 
 ## Installation
-
-### From CRAN (recommended)
 
 ```r
 install.packages("qshap")
 library(qshap)
 ```
 
-### From local sources
+<details>
+<summary>Install from local source</summary>
 
 From the R package source directory:
 
@@ -46,7 +58,20 @@ remotes::install_local("qshap_3.0.0.tar.gz", dependencies = NA, upgrade = "never
 Local source installation requires the R development tools for your platform,
 including a C++ compiler.
 
+</details>
+
 ## Quick Start with XGBoost
+
+Given a fitted XGBoost regressor `model`, its feature matrix `X`, and observed outcomes `y`, compute and plot the feature contributions.
+
+```r
+result <- rsq(gazer(model), X, y)
+print(result)
+plot(result, label = colnames(X))
+```
+
+<details>
+<summary>Run the full Boston housing example</summary>
 
 ```r
 # Load required libraries
@@ -138,7 +163,12 @@ plot(
 )
 ```
 
+</details>
+
 ## Example with LightGBM
+
+<details>
+<summary>Run the LightGBM example</summary>
 
 ```r
 # Load required libraries
@@ -198,7 +228,12 @@ plot(
 )
 ```
 
+</details>
+
 ## Example with CatBoost
+
+<details>
+<summary>Installation notes and example</summary>
 
 CatBoost support in `qshap` is an optional runtime backend. It uses the official
 R `catboost` package directly; it does not call the Python package. For platform-specific installation commands, see the standalone
@@ -268,6 +303,8 @@ plot(
   title = "Feature-Specific R² (CatBoost)"
 )
 ```
+
+</details>
 
 ## Advanced Usage
 
@@ -414,6 +451,23 @@ The recommended way to visualize Q-SHAP results is using the standard R `plot()`
 
 ## Citation
 
+**Software paper**
+
+```bibtex
+@misc{jiang2026qshap,
+  author        = {Jiang, Zhongli and Zhang, Min and Zhang, Dabao},
+  title         = {{qshap}: Fast Shapley Decomposition of {$R^2$} for Gradient-Boosted Trees},
+  year          = {2026},
+  eprint        = {2608.24104},
+  archivePrefix = {arXiv},
+  primaryClass  = {stat.ML},
+  doi           = {10.48550/arXiv.2608.24104},
+  url           = {https://arxiv.org/abs/2608.24104v2}
+}
+```
+
+**Method paper**
+
 ```bibtex
 @inproceedings{10.5555/3762387.3762469,
 author = {Jiang, Zhongli and Zhang, Min and Zhang, Dabao},
@@ -428,6 +482,8 @@ series = {UAI '25}
 ```
 
 ## Reference
+
+- Jiang, Z., Zhang, M., & Zhang, D. (2026). qshap: Fast Shapley Decomposition of R² for Gradient-Boosted Trees. [arXiv:2608.24104v2](https://arxiv.org/abs/2608.24104v2).
 - Jiang, Z., Zhang, M., & Zhang, D. (2025). Fast calculation of feature contributions in boosting trees. *Proceedings of the 41st Conference on Uncertainty in Artificial Intelligence (UAI)*, 82:1859 - 1875
 
 
