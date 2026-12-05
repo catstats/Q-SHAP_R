@@ -205,17 +205,21 @@ qshap_loss.qshap_tree_explainer <- function(explainer, x, y, y_mean_ori = NULL) 
  #' 
  #' @param explainer A qshap_tree_explainer object created by \code{gazer()}
  #' @param x Feature matrix or data frame with n samples and p features
- #' @param y Response vector of length n
+ #' @param y Response vector of length n. The selected rows must have a finite,
+ #'   positive total sum of squares about their mean.
  #' @param local Logical; if TRUE, also returns the raw observation-level
  #'   squared-loss contributions in \code{loss} and their normalized
  #'   contributions to the global R-squared decomposition in
  #'   \code{local_rsq}.
  #' @param sd_out Logical; if TRUE, returns standard deviations of R-squared estimates
- #' @param nsample Optional integer; number of samples to use (random subsample if less than nrow(x))
- #' @param nfrac Optional numeric in (0,1); fraction of samples to use (alternative to nsample)
+ #' @param nsample Optional integer from 2 to one less than the number of rows.
+ #'   Takes precedence over \code{nfrac}.
+ #' @param nfrac Optional fraction strictly between 0 and 1. The number of
+ #'   selected rows is rounded down and must be at least two.
  #' @param random_state Integer seed for reproducible sampling
  #' @param ncore Number of cores for parallel processing. Use -1 for all available cores, 
- #'   or a positive integer. Default is 1 (no parallelization)
+ #'   or a positive integer. At most one worker is used per selected row.
+ #'   Default is 1 (no parallelization).
  #' 
  #' @return An unclassed list containing the feature-specific
  #'   R-squared vector in \code{rsq} and, when requested, \code{sd_rsq}. If
@@ -244,83 +248,98 @@ qshap_loss.qshap_tree_explainer <- function(explainer, x, y, y_mean_ori = NULL) 
 qshap_rsq <- function(explainer, x, y, local = FALSE, nsample = NULL, sd_out = TRUE,
                       nfrac = NULL, random_state = 42,
                       ncore = 1L) {
-  # Sampling logic
+  n <- nrow(x)
+  if (length(y) != n) {
+    stop("y must have one value per row of x.", call. = FALSE)
+  }
+
   if (!is.null(nsample)) {
-    if (nsample <= 0 || nsample >= nrow(x)) {
-      stop("nsample must be > 0 and < total number of samples")
+    if (!is.numeric(nsample) || length(nsample) != 1L || !is.finite(nsample) ||
+        nsample != floor(nsample) || nsample < 2L || nsample >= n) {
+      stop("nsample must be an integer from 2 to one less than the number of rows.", call. = FALSE)
     }
-    set.seed(random_state)
-    sample_idx <- sample(nrow(x), nsample, replace = FALSE)
-    x <- x[sample_idx, , drop = FALSE]
-    y <- y[sample_idx]
   } else if (!is.null(nfrac)) {
-    if (nfrac <= 0 || nfrac >= 1) {
-      stop("nfrac must be between 0 and 1")
+    if (!is.numeric(nfrac) || length(nfrac) != 1L || !is.finite(nfrac) ||
+        nfrac <= 0 || nfrac >= 1) {
+      stop("nfrac must be a number strictly between 0 and 1.", call. = FALSE)
     }
+    nsample <- floor(n * nfrac)
+    if (nsample < 2L) {
+      stop("nfrac must select at least two rows.", call. = FALSE)
+    }
+  }
+
+  if (!is.null(nsample)) {
     set.seed(random_state)
-    nsample <- floor(nrow(x) * nfrac)
-    sample_idx <- sample(nrow(x), nsample, replace = FALSE)
+    sample_idx <- sample.int(n, nsample, replace = FALSE)
     x <- x[sample_idx, , drop = FALSE]
     y <- y[sample_idx]
   }
-
+  if (length(y) < 2L) {
+    stop("R-squared requires at least two rows.", call. = FALSE)
+  }
   y_mean_ori <- mean(y)
   sst <- sum((y - y_mean_ori)^2)
+  if (!is.finite(sst)) {
+    stop("R-squared requires a finite total sum of squares for y.", call. = FALSE)
+  }
+  if (sst == 0) {
+    stop("Cannot compute R2 decomposition when y has zero variance.", call. = FALSE)
+  }
 
-  # Parallel if number of samples is large enough
-  # Normalize ncore
-  if (is.null(ncore) || length(ncore) != 1 || is.na(ncore)) ncore <- 1L
-  ncore <- as.integer(ncore)
-  max_core <- parallel::detectCores(logical = TRUE)
-  if (is.na(max_core) || max_core < 1) max_core <- 1L
-  if (ncore == -1L) ncore <- max_core
-  ncore <- max(1L, min(max_core, ncore))
+  result <- qshap_rsq_on_sample(explainer, x, y, y_mean_ori, sst, local, sd_out, ncore)
+  result$n_samples <- nrow(x)
+  result
+}
+
+qshap_rsq_on_sample <- function(explainer, x, y, y_mean_ori, sst, local, sd_out, ncore) {
+  if (identical(explainer$model_type, "catboost") && !isTRUE(local)) {
+    fast_stats <- qshap_catboost_fast_global_stats(explainer, x, y, compute_sd = sd_out)
+    return(list(rsq = fast_stats$rsq, sd_rsq = fast_stats$sd_rsq))
+  }
 
   n <- nrow(x)
+  ncore <- qshap_worker_count(ncore, n)
 
-  if (identical(explainer$model_type, "catboost") && !isTRUE(local)) {
-    # Fast CatBoost global backend uses the Q-SHAP paper decomposition:
-    # loss[i, j] = T2[i, j] - 2 * r_i^(k-1) * T0[i, j],
-    # R_j^2 = -sum_i,k loss[i, j] / SST.
-    fast_stats <- qshap_catboost_fast_global_stats(explainer, x, y, compute_sd = sd_out)
-    rsq <- fast_stats$rsq
-    sd_rsq <- if (sd_out) fast_stats$sd_rsq else NULL
-
-    out <- list(rsq = rsq, sd_rsq = sd_rsq)
-    return(out)
-  }
-
-  # Calculate loss (serial)
-  if (ncore == 1L || n <= 1L) {
+  if (ncore == 1L) {
     loss <- qshap_loss(explainer, x, y, y_mean_ori)
-    rsq <- -colSums(loss) / sst
-
-     if (sd_out) {
-      loss_mean <- colMeans(loss)
-      if (n > 1L) {
-        loss_sumsq <- colSums(loss * loss)
-        loss_var <- pmax((loss_sumsq - n * loss_mean^2) / (n - 1), 0)
-        sd_rsq <- sqrt(n * loss_var) / sst
-      } else {
-        sd_rsq <- rep(NA_real_, ncol(loss))
-      }
-    } else {
-      sd_rsq <- NULL
-    }
-    if (local) {
-      local_rsq <- -loss / sst
-      out <- list(
-        rsq = rsq,
-        loss = loss,
-        local_rsq = local_rsq,
-        sd_rsq = sd_rsq
-      )
-    } else {
-      out <- list(rsq = rsq, sd_rsq = sd_rsq)
-    }
-    return(out)
+  } else {
+    chunks <- qshap_parallel_loss_chunks(explainer, x, y, y_mean_ori, local, sd_out, ncore)
+    if (local) loss <- do.call(rbind, chunks)
   }
 
+  # Global-only workers return column sums instead of sending full matrices.
+  if (ncore > 1L && !local) {
+    loss_sum <- Reduce(`+`, lapply(chunks, `[[`, "sum"))
+    if (sd_out) loss_sumsq <- Reduce(`+`, lapply(chunks, `[[`, "sumsq"))
+  } else {
+    loss_sum <- colSums(loss)
+    if (sd_out) loss_sumsq <- colSums(loss * loss)
+  }
+
+  rsq <- -loss_sum / sst
+  sd_rsq <- NULL
+  if (sd_out) {
+    loss_mean <- loss_sum / n
+    loss_var <- pmax((loss_sumsq - n * loss_mean^2) / (n - 1L), 0)
+    sd_rsq <- sqrt(n * loss_var) / sst
+  }
+  if (local) {
+    return(list(rsq = rsq, loss = loss, local_rsq = -loss / sst, sd_rsq = sd_rsq))
+  }
+  list(rsq = rsq, sd_rsq = sd_rsq)
+}
+
+qshap_worker_count <- function(ncore, n, max_core = parallel::detectCores(logical = TRUE)) {
+  if (is.null(ncore) || length(ncore) != 1L || is.na(ncore)) ncore <- 1L
+  ncore <- as.integer(ncore)
+  if (is.na(max_core) || max_core < 1L) max_core <- 1L
+  if (ncore == -1L) ncore <- max_core
+  max(1L, min(ncore, n, max_core))
+}
+
+qshap_parallel_loss_chunks <- function(explainer, x, y, y_mean_ori, local, sd_out, ncore) {
+  n <- nrow(x)
   # Divide indices into ncore chunks (preserve order)
   idx_chunks <- split(seq_len(n), cut(seq_len(n), breaks = ncore, labels = FALSE))
 
@@ -357,83 +376,20 @@ qshap_rsq <- function(explainer, x, y, local = FALSE, nsample = NULL, sd_out = T
     }
   }
 
-  # Export needed data once (avoid resending for every task)
-  parallel::clusterExport(
-    cl,
-    varlist = c("x", "y", "explainer", "y_mean_ori", "idx_chunks", "local"),
-    envir = environment()
+  parallel::parLapply(
+    cl, idx_chunks, qshap_loss_chunk, explainer = explainer, features = x, y = y,
+    y_mean_ori = y_mean_ori, local = local, sd_out = sd_out
   )
-
-  worker <- function(idx) {
-  lc <- qshap::loss(explainer, x[idx, , drop = FALSE], y[idx], y_mean_ori)
-
-  if (local) {
-    # keep full chunk loss matrix
-    return(lc)
-  } else {
-    # return sufficient statistics only
-    return(list(
-      sum   = colSums(lc),
-      sumsq = if (sd_out) colSums(lc^2) else NULL,
-      n     = length(idx)
-    ))
-  }
-  }
-
-  results <- parallel::parLapply(cl, idx_chunks, worker)
-
-if (local) {
-  # Combine full loss matrix
-  loss <- do.call(rbind, results)
-  n_all <- nrow(loss)
-
-  # point estimate
-  rsq <- -colSums(loss) / sst
-
-  if (sd_out) {
-      loss_mean <- colMeans(loss)
-      if (n_all > 1L) {
-        loss_sumsq <- colSums(loss * loss)
-        loss_var <- pmax((loss_sumsq - n_all * loss_mean^2) / (n_all - 1), 0)
-        sd_rsq <- sqrt(n_all * loss_var) / sst
-      } else {
-        sd_rsq <- rep(NA_real_, ncol(loss))
-      }
-    } else {
-      sd_rsq <- NULL
-    }
-  local_rsq <- -loss / sst
-  out <- list(
-    rsq = rsq,
-    loss = loss,
-    local_rsq = local_rsq,
-    sd_rsq = sd_rsq
-  )
-  return(out)
-
-} else {
-  # Combine sufficient statistics
-  sum_all <- Reduce(`+`, lapply(results, `[[`, "sum"))
-  n_all <- sum(vapply(results, `[[`, numeric(1), "n"))
-
-  # point estimate
-  rsq <- -sum_all / sst
-
-  if (sd_out) {
-      if (n_all > 1L) {
-        sumsq_all <- Reduce(`+`, lapply(results, `[[`, "sumsq"))
-        loss_var <- pmax((sumsq_all - (sum_all^2) / n_all) / (n_all - 1), 0)
-        sd_rsq <- sqrt(n_all * loss_var) / sst
-      } else {
-        sd_rsq <- rep(NA_real_, length(sum_all))
-      }
-    } else {
-      sd_rsq <- NULL
-    }
-  out <- list(rsq = rsq, sd_rsq = sd_rsq)
-  return(out)
 }
 
+# With static scheduling, each worker receives one chunk and its arguments.
+qshap_loss_chunk <- function(idx, explainer, features, y, y_mean_ori, local, sd_out) {
+  chunk_loss <- qshap_loss(explainer, features[idx, , drop = FALSE], y[idx], y_mean_ori)
+  if (local) return(chunk_loss)
+  list(
+    sum = colSums(chunk_loss),
+    sumsq = if (sd_out) colSums(chunk_loss^2) else NULL
+  )
 }
 
 #' Calculate Feature-Specific R-Squared Values
@@ -454,7 +410,7 @@ if (local) {
 #'     \item \code{rsq}: Numeric vector of feature-specific R² values
 #'     \item \code{feature_names}: Character vector of feature names
 #'     \item \code{total_rsq}: Total R² (sum of feature-specific values)
-#'     \item \code{n_samples}: Number of samples
+#'     \item \code{n_samples}: Number of rows used after any sampling
 #'     \item \code{n_features}: Number of features
 #'     \item \code{loss}: Unchanged raw observation-level contributions to the
 #'       change in squared loss (if \code{local=TRUE})
@@ -524,7 +480,6 @@ rsq <- function(explainer, x, y, feature_names = NULL, local = FALSE, nsample = 
   # Add metadata to the unclassed numerical result before assigning its class.
   result$feature_names <- feature_names
   result$total_rsq <- sum(result$rsq, na.rm = TRUE)
-  result$n_samples <- nrow(x)
   result$n_features <- length(result$rsq)
 
   # Ensure local matrices are present only when local=TRUE.
