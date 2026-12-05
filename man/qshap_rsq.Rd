@@ -21,23 +21,27 @@ qshap_rsq(
 
 \item{x}{Feature matrix or data frame with n samples and p features}
 
-\item{y}{Response vector of length n}
+\item{y}{Response vector of length n. The selected rows must have a finite,
+positive total sum of squares about their mean.}
 
 \item{local}{Logical; if TRUE, also returns the raw observation-level
 squared-loss contributions in \code{loss} and their normalized
 contributions to the global R-squared decomposition in
 \code{local_rsq}.}
 
-\item{nsample}{Optional integer; number of samples to use (random subsample if less than nrow(x))}
+\item{nsample}{Optional integer from 2 to one less than the number of rows.
+Takes precedence over \code{nfrac}.}
 
 \item{sd_out}{Logical; if TRUE, returns standard deviations of R-squared estimates}
 
-\item{nfrac}{Optional numeric in (0,1); fraction of samples to use (alternative to nsample)}
+\item{nfrac}{Optional fraction strictly between 0 and 1. The number of
+selected rows is rounded down and must be at least two.}
 
 \item{random_state}{Integer seed for reproducible sampling}
 
 \item{ncore}{Number of cores for parallel processing. Use -1 for all available cores, 
-or a positive integer. Default is 1 (no parallelization)}
+or a positive integer. At most one worker is used per selected row.
+Default is 1 (no parallelization).}
 }
 \value{
 An unclassed list containing the feature-specific

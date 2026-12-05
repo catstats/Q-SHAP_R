@@ -62,3 +62,56 @@ stopifnot(
   identical(alias_result, fitted),
   is.function(getS3method("plot", "qshap_result"))
 )
+
+# Both sampling interfaces must describe exactly the rows used for R-squared.
+set.seed(73L)
+idx <- sample.int(nrow(X), 13L)
+reference <- rsq(g, X[idx, , drop = FALSE], y[idx], local = TRUE)
+by_count <- rsq(g, X, y, nsample = 13L, nfrac = 0.9, random_state = 73L, local = TRUE)
+by_fraction <- qshap(g, X, y, nfrac = 0.28, random_state = 73L, local = TRUE)
+for (sampled in list(by_count, by_fraction)) {
+  stopifnot(
+    identical(sampled$n_samples, 13L),
+    identical(qshap:::validate_qshap_result(sampled), sampled),
+    isTRUE(all.equal(sampled, reference, tolerance = 1e-12))
+  )
+}
+global <- rsq(g, X, y, nsample = 13L, random_state = 73L, sd_out = FALSE)
+stopifnot(identical(global$n_samples, 13L), is.null(global$sd_rsq),
+          isTRUE(all.equal(global$rsq, reference$rsq)))
+
+for (size in list(0, 1, -1, 2.5, nrow(X), NA_integer_, Inf, c(3, 4))) {
+  expect_error(rsq(g, X, y, nsample = size), "nsample")
+}
+for (fraction in list(0, 1, NA_real_, Inf, c(0.3, 0.5), 0.01, 0.03)) {
+  expect_error(rsq(g, X, y, nfrac = fraction), "nfrac")
+}
+expect_error(rsq(g, X[1L, , drop = FALSE], y[1L]), "at least two")
+expect_error(rsq(g, X, y[-1L], nsample = 13L), "one value per row")
+expect_error(rsq(g, X, rep(1, nrow(X))), "zero variance")
+constant_subset <- y
+constant_subset[idx] <- 0.1
+expect_error(rsq(g, X, constant_subset, nsample = 13L, random_state = 73L,
+                 local = TRUE), "zero variance")
+expect_error(rsq(g, X, replace(y, 1L, NA_real_)), "finite")
+
+# Uneven chunks must preserve local row order and global sufficient statistics.
+stopifnot(
+  qshap:::qshap_worker_count(4L, 2L, max_core = 4L) == 2L,
+  qshap:::qshap_worker_count(-1L, 13L, max_core = 4L) == 4L,
+  qshap:::qshap_worker_count(2L, 13L, max_core = NA_integer_) == 1L
+)
+if (isTRUE(parallel::detectCores() >= 2L)) {
+  tiny_serial <- rsq(g, X, y, nsample = 2L, ncore = 1L)
+  tiny_parallel <- rsq(g, X, y, nsample = 2L, ncore = 4L)
+  stopifnot(isTRUE(all.equal(tiny_parallel, tiny_serial, tolerance = 1e-10)))
+  for (local in c(FALSE, TRUE)) {
+    for (sd_out in c(FALSE, TRUE)) {
+      serial <- rsq(g, X, y, nsample = 13L, random_state = 73L,
+                    local = local, sd_out = sd_out, ncore = 1L)
+      parallel_result <- rsq(g, X, y, nsample = 13L, random_state = 73L,
+                             local = local, sd_out = sd_out, ncore = 2L)
+      stopifnot(isTRUE(all.equal(parallel_result, serial, tolerance = 1e-10)))
+    }
+  }
+}
