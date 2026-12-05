@@ -21,9 +21,8 @@ static std::vector<bool> compute_decision_signature(
     {
         if (summary_tree.children_left(v) >= 0) // internal node
         {
-            sig[v] = tree_goes_left(
-                x(summary_tree.feature(v)), summary_tree.threshold(v),
-                summary_tree.default_left(v), summary_tree.xgboost_split);
+            sig[v] = summary_tree.split_rules[v].goes_left(
+                x(summary_tree.feature(v)), summary_tree.threshold(v));
         }
     }
     return sig;

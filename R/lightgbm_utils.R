@@ -15,7 +15,11 @@ qshap_loss_lightgbm <- function(explainer, x, y, y_mean_ori = NULL) {
   store_z <- explainer$store_z
   lgb_trees <- explainer$trees
   tree_summaries <- explainer$tree_summaries
-  if (is.null(tree_summaries)) {
+  if (is.null(tree_summaries) || is.null(tree_summaries[[1L]][["missing_type"]])) {
+    # Older saved explainers omitted node missing modes. Recover them from the fitted model.
+    if (inherits(model, "lgb.Booster") && is.null(lgb_trees[[1L]][["missing_type"]])) {
+      lgb_trees <- lgb_formatter(model, explainer$max_depth)
+    }
     tree_summaries <- lapply(lgb_trees, summarize_tree)
   }
   
@@ -187,6 +191,7 @@ lgb_tree_to_simple <- function(tree_structure, max_depth) {
       feature = -1,
       threshold = 0.0,
       value = 0.0,
+      missing_type = "None",
       n_samples = NA_real_
     )
 
@@ -225,6 +230,11 @@ lgb_tree_to_simple <- function(tree_structure, max_depth) {
         stop("Node ", node_index, " has an invalid 'default_left' value")
       }
       node_info$default_left <- node_data$default_left
+      if (length(node_data$missing_type) != 1L ||
+          !node_data$missing_type %in% c("None", "NaN", "Zero")) {
+        stop("Node ", node_index, " uses an unsupported LightGBM missing_type")
+      }
+      node_info$missing_type <- node_data$missing_type
 
       left_child_df <- required_child(node_data, "left_child", node_index)
       right_child_df <- required_child(node_data, "right_child", node_index)
@@ -250,6 +260,7 @@ lgb_tree_to_simple <- function(tree_structure, max_depth) {
   n_node_samples <- numeric(node_count)
   value <- numeric(node_count)
   default_left <- logical(node_count)
+  missing_type <- character(node_count)
   
   for (i in seq_len(node_count)) {
     idx <- i  # 1-based for R arrays
@@ -262,10 +273,11 @@ lgb_tree_to_simple <- function(tree_structure, max_depth) {
     n_node_samples[idx] <- node$n_samples
     value[idx] <- node$value
     default_left[idx] <- isTRUE(node$default_left)
+    missing_type[idx] <- node$missing_type
   }
   
   # Create simple_tree object
-  simple_tree(
+  tree <- simple_tree(
     children_left = children_left,
     children_right = children_right,
     feature = feature,
@@ -276,4 +288,6 @@ lgb_tree_to_simple <- function(tree_structure, max_depth) {
     node_count = node_count,
     default_left = default_left
   )
+  tree$missing_type <- missing_type
+  tree
 }
