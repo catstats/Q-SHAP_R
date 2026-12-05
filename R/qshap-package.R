@@ -20,7 +20,7 @@
 #' includes built-in support for multi-core processing.
 #'
 #' @author
-#' Steven He, Zhongli Jiang, Min Zhang, Dabao Zhang
+#' Zhongli Jiang, Steven He, Min Zhang, Dabao Zhang
 #'
 #' @references
 #' Zhongli Jiang, Min Zhang, and Dabao Zhang. 2025. Fast 
