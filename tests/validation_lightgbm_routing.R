@@ -122,6 +122,16 @@ if (requireNamespace("lightgbm", quietly = TRUE)) {
   g <- gazer(mixed)
   tree <- g$trees[[1L]]
   stopifnot(identical(tree$missing_type[tree$feature >= 0L], c("NaN", "None", "None")))
+  # The native tree is valid. If its left child's routing metadata is lost,
+  # the parser must identify the affected node and field before scoring.
+  native_root <- jsonlite::fromJSON(mixed$dump_model())$tree_info$tree_structure[1L, , drop = FALSE]
+  for (field in c("default_left", "missing_type")) {
+    incomplete <- native_root
+    incomplete$left_child[[field]] <- NULL
+    error <- tryCatch(qshap:::lgb_tree_to_simple(incomplete, max_depth = 2L), error = identity)
+    stopifnot(inherits(error, "error"), grepl("Node 1 ", conditionMessage(error), fixed = TRUE),
+              grepl(field, conditionMessage(error), fixed = TRUE))
+  }
   x <- cbind(a = c(NA, 1, 0, 4), b = c(NA, -zero_limit, -2 * zero_limit, 1))
   y <- c(1, 3, -3, 8)
   empty <- mean(predict(mixed, train_x))
