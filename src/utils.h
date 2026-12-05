@@ -6,8 +6,34 @@
 #include <Eigen/Dense>
 #include <complex>
 #include <cmath>
+#include <vector>
 
 // [[Rcpp::depends(RcppEigen)]]
+
+enum class SplitType { Numeric, XGBoost, LightGBMNone, LightGBMNaN, LightGBMZero };
+
+struct SplitRule {
+    SplitType type = SplitType::Numeric;
+    bool default_left = false;
+
+    bool goes_left(double value, double threshold) const {
+        switch (type) {
+        case SplitType::XGBoost:
+            return std::isnan(value) ? default_left :
+                static_cast<float>(value) < static_cast<float>(threshold);
+        case SplitType::Numeric:
+            return std::isnan(value) ? default_left : value <= threshold;
+        default:
+            // LightGBM omits dense near-zero entries when building prediction rows.
+            // kZeroThreshold is a float constant in LightGBM, even for double input.
+            if (std::isnan(value))
+                return type == SplitType::LightGBMNone ? 0.0 <= threshold : default_left;
+            if (std::abs(value) <= 1e-35f)
+                return type == SplitType::LightGBMZero ? default_left : 0.0 <= threshold;
+            return value <= threshold;
+        }
+    }
+};
 
 struct TreeSummary {
     Eigen::VectorXi children_left;
@@ -18,22 +44,9 @@ struct TreeSummary {
     int max_depth;
     Eigen::VectorXd sample_weight;
     Eigen::VectorXd init_prediction;
-    Eigen::VectorXi default_left;
-    bool xgboost_split;
+    std::vector<SplitRule> split_rules;
     int node_count;
 };
-
-inline bool tree_goes_left(double value,
-                           double threshold,
-                           int default_left,
-                           bool xgboost_split)
-{
-    if (std::isnan(value))
-        return default_left != 0;
-    if (xgboost_split)
-        return static_cast<float>(value) < static_cast<float>(threshold);
-    return value <= threshold;
-}
 
 struct SimpleTree {
     Eigen::VectorXi children_left;
@@ -68,8 +81,7 @@ void traversal_weight(
     const Eigen::VectorXi& children_right,
     const Eigen::VectorXi& feature,
     const Eigen::VectorXd& threshold,
-    const Eigen::VectorXi& default_left,
-    bool xgboost_split,
+    const std::vector<SplitRule>& split_rules,
     const Eigen::VectorXd& sample_weight,
     const Eigen::VectorXi& leaf_ind,
     Eigen::MatrixXd& w_res,

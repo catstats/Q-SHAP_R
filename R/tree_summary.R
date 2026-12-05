@@ -57,7 +57,7 @@ summarize_tree <- function(simple_tree_obj) {
   feature_uniq <- sort(feature_uniq)
   
   # Create tree_summary object
-  tree_summary(
+  summary <- tree_summary(
     children_left = children_left,
     children_right = children_right,
     feature = feature,
@@ -70,4 +70,6 @@ summarize_tree <- function(simple_tree_obj) {
     default_left = default_left,
     xgboost_split = xgboost_split
   )
+  summary$missing_type <- simple_tree_obj[["missing_type"]]
+  summary
 }

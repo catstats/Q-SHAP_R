@@ -18,8 +18,7 @@ struct ProductNode {
     int right = -1;
     int feature = -1;
     double threshold = 0.0;
-    int default_left = 0;
-    bool xgboost_split = false;
+    SplitRule split_rule;
     double edge_prob = 1.0;
     double leaf_pred = 0.0;
 };
@@ -33,8 +32,7 @@ struct ProductTree {
     std::vector<double> weights;
     std::vector<double> leaf_pred;
     std::vector<double> threshold;
-    std::vector<int> default_left;
-    std::vector<char> xgboost_split;
+    std::vector<SplitRule> split_rules;
     int max_depth = 0;
     int poly_depth = 0;
     int num_nodes = 0;
@@ -89,8 +87,7 @@ int build_product_rec(const TreeSummary &tree,
     const int split_node = choose_u ? u : v;
     nodes[id].feature = tree.feature(split_node);
     nodes[id].threshold = tree.threshold(split_node);
-    nodes[id].default_left = tree.default_left(split_node);
-    nodes[id].xgboost_split = tree.xgboost_split;
+    nodes[id].split_rule = tree.split_rules[split_node];
 
     if (choose_u) {
         const int left_u = tree.children_left(u);
@@ -170,16 +167,14 @@ ProductTree make_product_tree(const TreeSummary &summary_tree, int n_features) {
     tree.weights.assign(tree.num_nodes, 1.0);
     tree.leaf_pred.assign(tree.num_nodes, 0.0);
     tree.threshold.resize(tree.num_nodes);
-    tree.default_left.resize(tree.num_nodes);
-    tree.xgboost_split.resize(tree.num_nodes);
+    tree.split_rules.resize(tree.num_nodes);
 
     for (int i = 0; i < tree.num_nodes; ++i) {
         tree.children_left[i] = nodes[i].left;
         tree.children_right[i] = nodes[i].right;
         tree.feature[i] = nodes[i].feature;
         tree.threshold[i] = nodes[i].threshold;
-        tree.default_left[i] = nodes[i].default_left;
-        tree.xgboost_split[i] = nodes[i].xgboost_split ? 1 : 0;
+        tree.split_rules[i] = nodes[i].split_rule;
         tree.leaf_pred[i] = nodes[i].leaf_pred;
     }
 
@@ -312,9 +307,7 @@ void inference_rec(const ProductTree &tree,
 
     if (left >= 0) {
         const int f = tree.feature[node];
-        if (tree_goes_left(x(f), tree.threshold[node],
-                           tree.default_left[node],
-                           tree.xgboost_split[node] != 0)) {
+        if (tree.split_rules[node].goes_left(x(f), tree.threshold[node])) {
             activation[left] = 1;
             activation[right] = 0;
         } else {
@@ -393,9 +386,8 @@ std::vector<bool> decision_signature(const Eigen::VectorXd &x,
     std::vector<bool> sig(tree.node_count, false);
     for (int node = 0; node < tree.node_count; ++node) {
         if (tree.children_left(node) >= 0) {
-            sig[node] = tree_goes_left(
-                x(tree.feature(node)), tree.threshold(node),
-                tree.default_left(node), tree.xgboost_split);
+            sig[node] = tree.split_rules[node].goes_left(
+                x(tree.feature(node)), tree.threshold(node));
         }
     }
     return sig;
