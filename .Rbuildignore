@@ -16,6 +16,7 @@
 ^tests/.*\.py$
 ^tests/.*\.swp$
 ^tests/validation_catboost_fast\.R$
+^tests/validation_catboost_constant_tree\.R$
 ^tests/validation_summary_catboost\.R$
 ^tests/validation_t2_reduced_product\.R$
 ^R/.*\.pdf$
