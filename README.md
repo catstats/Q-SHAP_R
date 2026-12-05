@@ -13,6 +13,8 @@
   <a href="https://cran.r-project.org/package=qshap"><img src="https://cranlogs.r-pkg.org/badges/grand-total/qshap?color=blue" alt="Total CRAN downloads"></a>
   <a href="https://cranlogs.r-pkg.org/downloads/total/last-month/qshap"><img src="https://cranlogs.r-pkg.org/badges/qshap?color=6254bf" alt="CRAN downloads in the past 30 days"></a>
   <a href="https://github.com/catstats/Q-SHAP_R/actions/workflows/rhub.yaml"><img src="https://github.com/catstats/Q-SHAP_R/actions/workflows/rhub.yaml/badge.svg" alt="R-hub checks"></a>
+  <a href="https://github.com/catstats/Q-SHAP_R/actions/workflows/coverage.yml"><img src="https://img.shields.io/endpoint?url=https%3A%2F%2Fraw.githubusercontent.com%2Fcatstats%2FQ-SHAP_R%2Fcoverage-badges%2Fr-badge.json" alt="R line coverage"></a>
+  <a href="https://github.com/catstats/Q-SHAP_R/actions/workflows/coverage.yml"><img src="https://img.shields.io/endpoint?url=https%3A%2F%2Fraw.githubusercontent.com%2Fcatstats%2FQ-SHAP_R%2Fcoverage-badges%2Fcpp-badge.json" alt="C++ line coverage"></a>
   <a href="https://www.gnu.org/licenses/old-licenses/gpl-2.0.html"><img src="https://img.shields.io/badge/license-GPL%20v2%2B-6254bf" alt="License: GPL v2 or later"></a>
   <a href="https://cran.r-project.org/web/packages/qshap/refman/qshap.html"><img src="https://img.shields.io/badge/docs-R%20manual-2875cb" alt="R reference manual"></a>
   <a href="https://arxiv.org/abs/2608.24104v2"><img src="https://img.shields.io/badge/arXiv-software%20paper-b02071" alt="Software paper on arXiv"></a>
