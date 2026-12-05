@@ -27,18 +27,33 @@ for (name in names(coalitions)) {
   stopifnot(all(partial == cases[[name]]))
 }
 
-loss <- (y - as.matrix(cases[names(coalitions)]))^2
-expected <- cbind((loss[, "only_a"] - loss[, "empty"] + loss[, "full"] - loss[, "only_b"]) / 2,
-                  (loss[, "only_b"] - loss[, "empty"] + loss[, "full"] - loss[, "only_a"]) / 2)
-local_expected <- -expected / sum((y - mean(y))^2)
-sd_expected <- sqrt(length(y)) * apply(local_expected, 2L, sd)
+shapley <- function(v) {
+  cbind((v[, "only_a"] - v[, "empty"] + v[, "full"] - v[, "only_b"]) / 2,
+        (v[, "only_b"] - v[, "empty"] + v[, "full"] - v[, "only_a"]) / 2)
+}
+scores <- as.matrix(cases[names(coalitions)])
+base <- 0.5  # Initial prediction stored in this fitted model.
+exact_loss <- shapley((y - scores)^2)
 explainer <- gazer(model)
+quadratic <- qshap:::T2(rows, explainer$tree_summaries[[1L]], explainer$store_v_invc, explainer$store_z)
+stopifnot(max(abs(quadratic - shapley((scores - base)^2))) < 1e-11)
+
+# XGBoost returns first-order contributions in single precision. Bound that
+# error by one float32 spacing at the fixture's score scale and propagate
+# the measured error through the linear term of the squared loss.
+native <- predict(model, rows, predcontrib = TRUE)
+first_error <- native[, seq_len(ncol(rows)), drop = FALSE] - shapley(scores)
+spacing <- 2^(floor(log2(max(abs(scores)))) - 23)
+stopifnot(max(abs(first_error)) <= spacing)
+loss_delta <- -2 * (y - base) * first_error
+local_expected <- -(exact_loss + loss_delta) / sum((y - mean(y))^2)
+sd_expected <- sqrt(length(y)) * apply(local_expected, 2L, sd)
 local <- rsq(explainer, rows, y, local = TRUE)
 global <- rsq(explainer, rows, y)
-stopifnot(identical(dim(local$loss), dim(expected)),
-          identical(dim(local$local_rsq), dim(expected)),
+stopifnot(identical(dim(local$loss), dim(exact_loss)),
+          identical(dim(local$local_rsq), dim(exact_loss)),
           all(lengths(list(local$rsq, global$rsq, local$sd_rsq, global$sd_rsq)) == ncol(rows)),
-          max(abs(local$loss - expected)) < 1e-9,
+          max(abs(local$loss - exact_loss - loss_delta)) < 1e-9,
           max(abs(local$local_rsq - local_expected)) < 1e-11,
           max(abs(local$rsq - colSums(local_expected))) < 1e-11,
           max(abs(global$rsq - colSums(local_expected))) < 1e-11,
