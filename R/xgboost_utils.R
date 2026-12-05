@@ -2,19 +2,52 @@
 #' @importFrom stats predict
 NULL
 
+xgb_categorical_error <- "Q-SHAP does not support XGBoost categorical splits"
+
+xgb_read_model <- function(model) {
+  text <- if (inherits(model, "xgb.Booster")) {
+    rawToChar(xgboost::xgb.save.raw(model, raw_format = "json"))
+  } else {
+    paste(readLines(model, warn = FALSE), collapse = "\n")
+  }
+  tryCatch(jsonlite::fromJSON(text, simplifyVector = FALSE), error = function(e) {
+    # Some native exports put bare NaN in the unused numeric threshold. Their
+    # nonempty categories_nodes array identifies a fitted categorical split.
+    if (grepl('"categories_nodes"\\s*:\\s*\\[\\s*[0-9]', text, perl = TRUE)) {
+      stop(xgb_categorical_error, call. = FALSE)
+    }
+    stop(e)
+  })
+}
+
+xgb_tree_layout <- function(model_json) {
+  gb <- model_json$learner$gradient_booster
+  if (is.null(gb)) stop("JSON missing learner$gradient_booster")
+  layout <- gb$model
+  if (is.null(layout$trees)) layout <- gb$gbtree_model
+  if (is.null(layout$trees)) stop("Could not find trees in XGBoost model JSON")
+  layout
+}
+
+xgb_check_numeric_split_types <- function(tree) {
+  if (length(tree$categories_nodes) || any(unlist(tree$split_type, use.names = FALSE) != 0L)) {
+    stop(xgb_categorical_error, call. = FALSE)
+  }
+}
 
 xgb_round_boundaries <- function(model, count, model_json = NULL) {
   if (is.null(model_json)) {
-    raw_model <- xgboost::xgb.save.raw(model, raw_format = "json")
-    model_json <- jsonlite::fromJSON(rawToChar(raw_model), simplifyVector = FALSE)
+    # A saved explainer from before split-type validation may have cached
+    # numeric thresholds for a categorical tree. Check its native model.
+    model_json <- xgb_read_model(model)
+    for (tree in xgb_tree_layout(model_json)$trees) xgb_check_numeric_split_types(tree)
   }
   learner <- model_json$learner
   params <- learner$learner_model_param
   if (any(as.integer(c(params$num_target, params$num_class)) > 1L)) {
     stop("Q-SHAP requires a single-output XGBoost model")
   }
-  gb <- learner$gradient_booster
-  layout <- if (is.null(gb$model)) gb$gbtree_model else gb$model
+  layout <- xgb_tree_layout(model_json)
   ptr <- as.integer(unlist(layout$iteration_indptr))
   rounds <- length(model)
   if (!length(ptr) && rounds > 0L && count > 0L && count %% rounds == 0L) {
@@ -59,7 +92,9 @@ qshap_loss_xgboost <- function(explainer, x, y, y_mean_ori = NULL) {
   summaries <- explainer$tree_summaries
   if (is.null(summaries)) summaries <- lapply(explainer$trees, summarize_tree)
   ptr <- explainer$xgb_round_ptr
-  if (is.null(ptr)) ptr <- xgb_round_boundaries(model, length(summaries))
+  if (is.null(ptr) || !isTRUE(explainer$xgb_numeric_splits_checked)) {
+    ptr <- xgb_round_boundaries(model, length(summaries))
+  }
 
   x <- as.matrix(x)
   loss <- matrix(0, nrow = nrow(x), ncol = ncol(x))
@@ -94,44 +129,20 @@ xgb_formatter <- function(model_json, max_depth) {
   #  (2) a filename to a JSON model file, or
   #  (3) an xgb.Booster (we'll save->read automatically)
 
-  # case (3): booster
-  if (inherits(model_json, "xgb.Booster")) {
-    fn <- tempfile(fileext = ".json")
-    xgboost::xgb.save(model_json, fn)
-    model_json <- jsonlite::fromJSON(fn, simplifyVector = FALSE)
-    unlink(fn)
-  }
-
-  # case (2): filename
-  if (is.character(model_json) && length(model_json) == 1L && file.exists(model_json)) {
-    model_json <- jsonlite::fromJSON(model_json, simplifyVector = FALSE)
+  if (inherits(model_json, "xgb.Booster") ||
+      (is.character(model_json) && length(model_json) == 1L && file.exists(model_json))) {
+    model_json <- xgb_read_model(model_json)
   }
 
   # case (1): parsed json list
   if (!is.list(model_json)) stop("model_json must be xgb.Booster, a parsed JSON list, or a JSON filename.")
 
-  # ---- robust tree path (xgboost JSON differs across builds) ----
-  gb <- model_json$learner$gradient_booster
-  if (is.null(gb)) stop("JSON missing learner$gradient_booster")
-
-  # common locations:
-  # A) gb$model$trees
-  trees_data <- gb$model$trees
-
-  # B) gb$gbtree_model$trees (seen in many versions)
-  if (is.null(trees_data)) trees_data <- gb$gbtree_model$trees
-
-  # C) gb$model$gbtree_model_param + gb$model$trees (rare combos)
-  if (is.null(trees_data) && !is.null(gb$model) && !is.null(gb$model$trees)) trees_data <- gb$model$trees
-
-  if (is.null(trees_data)) {
-    stop("Could not find trees in JSON. Inspect with names(model_json$learner$gradient_booster).")
-  }
-
+  trees_data <- xgb_tree_layout(model_json)$trees
   out <- vector("list", length(trees_data))
 
   for (i in seq_along(trees_data)) {
     tr <- trees_data[[i]]
+    xgb_check_numeric_split_types(tr)
 
     # base_weights in XGBoost JSON are already the final tree outputs (eta-scaled during training)
     # Do NOT scale again here - the values are ready to use as-is

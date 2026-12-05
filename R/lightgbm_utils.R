@@ -208,6 +208,9 @@ lgb_tree_to_simple <- function(tree_structure, max_depth) {
          length(node_data$split_feature) > 0 &&
          !is.na(node_data$split_feature[1])) {
       # This parser currently supports numeric threshold splits only.
+      if (identical(node_data$decision_type, "==")) {
+        stop("Q-SHAP does not support LightGBM categorical splits")
+      }
       if (!"decision_type" %in% names(node_data) ||
           length(node_data$decision_type) != 1L ||
           !identical(node_data$decision_type, "<=")) {
