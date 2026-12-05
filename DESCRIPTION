@@ -4,9 +4,9 @@ Title: Fast Calculation of Feature Contributions in Boosting Trees
 Version: 3.0.0
 Date: 2026-11-19
 Authors@R: c(
-    person("Steven", "He", role = "aut", email = "hess1@uci.edu"),
     person("Zhongli", "Jiang", role = c("aut", "cre"),
            email = "zhongli.jiang.stats@gmail.com"),
+    person("Steven", "He", role = "aut", email = "hess1@uci.edu"),
     person("Dabao", "Zhang", role = "aut", email = "zdb969@hs.uci.edu"))
 Description: Computes feature-specific R-squared (R2) contributions for
     boosting tree models using a Shapley-value-based decomposition of the
