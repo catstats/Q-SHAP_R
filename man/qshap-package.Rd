@@ -50,6 +50,6 @@ Useful links:
 
 }
 \author{
-Zhongli Jiang, Steven He, Min Zhang, Dabao Zhang
+Zhongli Jiang, Steven He, Dabao Zhang
 }
 \keyword{internal}
