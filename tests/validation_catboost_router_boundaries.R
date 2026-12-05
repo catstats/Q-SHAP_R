@@ -40,3 +40,36 @@ stopifnot(
   all(stats$loss_sumsq == colSums(loss^2)),
   all(stats$rsq == -colSums(loss) / sum((y - mean(y))^2))
 )
+
+
+# Exercise a full 4096-row routing tile and one final row. The two stumps
+# explain different columns, so each one's loss follows directly from its
+# prediction and the residual left by the preceding stump.
+local({
+  pair <- list(trees[[1L]], trees[[256L]])
+  attr(pair, "catboost_feature_default_left") <- c(TRUE, FALSE)
+  pattern <- rbind(c(NA, NA), c(1, 1), c(2, 2), c(-2, 3))
+  rows <- rbind(pattern[rep(1:4, 1024L), ], c(2, -2))
+  target <- rep_len(c(-3, 2, 0, 5, 1), nrow(rows))
+  first <- ifelse(is.na(rows[, 1L]) | rows[, 1L] <= 1, -1, 1)
+  second <- ifelse(is.na(rows[, 2L]) | rows[, 2L] > 1, 1, -1)
+  expected <- cbind(1 - 2 * first * target, 1 - 2 * second * (target - first))
+  sst <- sum((target - mean(target))^2)
+  stats <- qshap:::qshap_catboost_fast_global_stats(list(trees = pair, base_score = 0),
+                                                    rows, target, compute_sd = TRUE)
+  stopifnot(identical(as.integer(stats$n), 4097L), all(stats$loss_sum == colSums(expected)),
+            all(stats$loss_sumsq == colSums(expected^2)),
+            max(abs(stats$sd_rsq - sqrt(nrow(rows)) * apply(expected, 2, sd) / sst)) < 1e-12)
+
+  # Persisted tree caches must still describe finite splits and positive cover.
+  expect_bad_cache <- function(field, value, message) {
+    invalid <- pair
+    invalid[[1L]][[field]] <- value
+    error <- tryCatch(qshap:::qshap_catboost_fast_global_stats(
+      list(trees = invalid, base_score = 0), pattern, 1:4), error = identity)
+    stopifnot(inherits(error, "error"), grepl(message, conditionMessage(error), fixed = TRUE))
+  }
+  expect_bad_cache("threshold", c(Inf, 0, 0), "threshold is invalid")
+  expect_bad_cache("n_node_samples", c(2, 0, 1), "tree cover or value")
+  expect_bad_cache("value", c(0, -1), "complete symmetric numeric tree")
+})
