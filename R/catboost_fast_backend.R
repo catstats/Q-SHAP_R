@@ -20,7 +20,7 @@ qshap_catboost_fast_global_stats <- function(explainer, x, y, compute_sd = TRUE)
   # so qshap_rsq() does not need backend-specific branching.
   loss <- qshap_loss_catboost_general(explainer, x, y)
   loss_sum <- colSums(loss)
-  sst <- sum((y - mean(y))^2)
+  sst <- qshap_response_sst(y)
   if (!is.finite(sst) || sst <= 0) {
     stop("Cannot compute R2 decomposition when y has zero variance.", call. = FALSE)
   }
@@ -29,15 +29,8 @@ qshap_catboost_fast_global_stats <- function(explainer, x, y, compute_sd = TRUE)
   sd_rsq <- NULL
   if (isTRUE(compute_sd)) {
     n <- nrow(loss)
-    if (n > 1L) {
-      loss_var <- pmax(
-        (loss_sumsq - (loss_sum * loss_sum) / n) / (n - 1L),
-        0.0
-      )
-      sd_rsq <- sqrt(n * loss_var) / sst
-    } else {
-      sd_rsq <- rep(NA_real_, ncol(loss))
-    }
+    m2 <- qshap_loss_moments(loss)$m2
+    sd_rsq <- sqrt((n / (n - 1L)) * m2) / sst
   }
 
   list(

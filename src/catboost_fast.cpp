@@ -5,6 +5,13 @@
 
 namespace {
 
+double centered_sum_of_squares(const Eigen::Ref<const Eigen::VectorXd> &values) {
+    if (values.size() == 0) return 0.0;
+    const auto shifted = values.array() - values[0];
+    const double mean_offset = shifted.mean();
+    return (shifted - mean_offset).square().sum();
+}
+
 struct LeafContrib {
     std::vector<int> feature_ids;
     std::vector<double> T0;
@@ -206,14 +213,8 @@ Rcpp::List catboost_qshap_r2_fast(const Rcpp::NumericMatrix &X,
         }
     }
 
-    double y_sum = 0.0;
-    for (int i = 0; i < n; ++i) y_sum += y[i];
-    const double y_mean = y_sum / static_cast<double>(n);
-    double SST = 0.0;
-    for (int i = 0; i < n; ++i) {
-        const double centered = y[i] - y_mean;
-        SST += centered * centered;
-    }
+    const Eigen::Map<const Eigen::VectorXd> response(y.begin(), n);
+    const double SST = centered_sum_of_squares(response);
     if (SST <= 0.0) {
         Rcpp::stop("Cannot compute R2 decomposition when y has zero variance.");
     }
@@ -229,16 +230,9 @@ Rcpp::List catboost_qshap_r2_fast(const Rcpp::NumericMatrix &X,
     if (compute_sd) {
         loss_sumsq = loss_by_row.array().square().colwise().sum().transpose();
         Eigen::VectorXd sd_rsq(p);
-        if (n > 1) {
-            for (int j = 0; j < p; ++j) {
-                const double var = std::max(
-                    (loss_sumsq(j) - (loss_sum(j) * loss_sum(j)) / n) / (n - 1),
-                    0.0
-                );
-                sd_rsq(j) = std::sqrt(static_cast<double>(n) * var) / SST;
-            }
-        } else {
-            sd_rsq.setConstant(NA_REAL);
+        for (int j = 0; j < p; ++j) {
+            const double m2 = centered_sum_of_squares(loss_by_row.col(j));
+            sd_rsq(j) = std::sqrt((static_cast<double>(n) / (n - 1)) * m2) / SST;
         }
         out["loss_sumsq"] = loss_sumsq;
         out["sd_rsq"] = sd_rsq;
@@ -313,8 +307,7 @@ Rcpp::List catboost_qshap_r2_leaf_cached_nogroup(const Eigen::MatrixXd &X,
         }
     }
 
-    const double y_mean = y.mean();
-    const double SST = (y.array() - y_mean).square().sum();
+    const double SST = centered_sum_of_squares(y);
     if (SST <= 0.0) {
         Rcpp::stop("Cannot compute R2 decomposition when y has zero variance.");
     }

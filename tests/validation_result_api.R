@@ -132,3 +132,26 @@ if (isTRUE(parallel::detectCores() >= 2L)) {
     }
   }
 }
+
+
+# Use a non-CatBoost model to exercise the global PSOCK aggregation. The first
+# chunk is constant, the second varies, and all rows fall into the same leaf.
+local({
+  train <- cbind(signal = rep(c(-1, 1), 16L), unused = 0)
+  booster <- xgboost::xgb.train(
+    list(objective = "reg:squarederror", max_depth = 1L, eta = 1, lambda = 0,
+         base_score = 0, nthread = 1L),
+    xgboost::xgb.DMatrix(train, label = train[, "signal"]), nrounds = 1L, verbose = 0L
+  )
+  delta <- c(0, 0, 0, 0, 2, 2, 3)
+  rows <- train[rep(2L, length(delta)), , drop = FALSE]
+  incoming <- predict(booster, rows, predcontrib = TRUE)[1L, 1:2]
+  expected <- 2 * abs(incoming) * sqrt(length(delta)) * sd(delta) / sum((delta - mean(delta))^2)
+  cores <- if (isTRUE(parallel::detectCores() >= 2L)) 1:2 else 1L
+  for (workers in cores) {
+    for (local_rows in c(FALSE, TRUE)) {
+      out <- rsq(gazer(booster), rows, 1e9 + delta, ncore = workers, local = local_rows)
+      stopifnot(max(abs(out$sd_rsq - expected)) < 1e-12)
+    }
+  }
+})
