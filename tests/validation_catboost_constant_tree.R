@@ -47,6 +47,24 @@ if (requireNamespace("catboost", quietly = TRUE)) {
       workers <- rsq(explainer, x, y, local = TRUE, ncore = 2L)
       stopifnot(isTRUE(all.equal(workers, local, tolerance = 1e-12)))
     }
+
+    # Neither constant tree has a split. Scale and bias still set the native
+    # prediction, while every feature's loss contribution and SD are zero.
+    second <- constant
+    second$leaf_values <- list(-0.5)
+    model_json$oblivious_trees <- list(constant, second)
+    model_json$scale_and_bias <- list(1.5, list(0.25))
+    jsonlite::write_json(model_json, path, auto_unbox = TRUE, digits = NA)
+    model <- catboost::catboost.load_model(path, file_format = "json")
+    native <- catboost::catboost.predict(model, catboost::catboost.load_pool(x))
+    stopifnot(all(native == 2.5))
+    explainer <- gazer(model)
+    local <- rsq(explainer, x, y, local = TRUE)
+    global <- rsq(explainer, x, y)
+    stopifnot(identical(dim(local$loss), dim(x)), all(local$loss == 0),
+              identical(dim(local$local_rsq), dim(x)), all(local$local_rsq == 0),
+              identical(unname(local$rsq), c(0, 0)), identical(unname(global$rsq), c(0, 0)),
+              identical(unname(local$sd_rsq), c(0, 0)), identical(unname(global$sd_rsq), c(0, 0)))
   }
 
   run_test()

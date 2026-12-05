@@ -23,7 +23,8 @@ A \code{qshap_tree_explainer} containing the model information and
 \description{
 Creates an explainer object for computing feature-specific Shapley values
 from a trained tree ensemble model. Supports XGBoost, LightGBM, and
-CatBoost models.
+CatBoost models. XGBoost and LightGBM trees must use numeric threshold
+splits. Categorical columns are allowed when the trees use only numeric splits.
 }
 \examples{
 library(xgboost)

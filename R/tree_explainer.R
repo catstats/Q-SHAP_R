@@ -9,7 +9,8 @@ NULL
 #' 
 #' Creates an explainer object for computing feature-specific Shapley values
 #' from a trained tree ensemble model. Supports XGBoost, LightGBM, and
-#' CatBoost models.
+#' CatBoost models. XGBoost and LightGBM trees must use numeric threshold
+#' splits. Categorical columns are allowed when the trees use only numeric splits.
 #' 
 #' @param model A model object of class \code{xgboost} or \code{xgb.Booster} from \pkg{xgboost}, class \code{lgb.Booster} from \pkg{lightgbm}, or class \code{catboost.Model} from \pkg{catboost}
 #' @param max_depth Maximum depth of trees, extracted from \code{model} by default.
@@ -44,10 +45,7 @@ cache_tree_summaries <- function(explainer) {
 gazer.xgb.Booster <- function(model, ...) {
 
 
-  tmp <- tempfile(fileext = ".json")
-  xgboost::xgb.save(model, tmp)
-  model_json <- jsonlite::fromJSON(tmp, simplifyVector = FALSE)
-  unlink(tmp)
+  model_json <- xgb_read_model(model)
 
   # For version 3.1.3.1 and later, we can get max_depth from attributes
   max_depth <- if (!is.null(attributes(model)$params$max_depth)) attributes(model)$params$max_depth else 6
@@ -91,6 +89,7 @@ gazer.xgb.Booster <- function(model, ...) {
     store_z = store_complex_root(max_depth * 2)
   )
   explainer$xgb_round_ptr <- xgb_round_boundaries(model, length(xgb_trees), model_json)
+  explainer$xgb_numeric_splits_checked <- TRUE
 
   explainer <- cache_tree_summaries(explainer)
   
