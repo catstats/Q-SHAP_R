@@ -90,6 +90,7 @@ gazer.xgb.Booster <- function(model, ...) {
     store_v_invc = store_complex_v_invc(max_depth * 2),
     store_z = store_complex_root(max_depth * 2)
   )
+  explainer$xgb_round_ptr <- xgb_round_boundaries(model, length(xgb_trees), model_json)
 
   explainer <- cache_tree_summaries(explainer)
   
@@ -279,7 +280,7 @@ qshap_rsq <- function(explainer, x, y, local = FALSE, nsample = NULL, sd_out = T
     stop("R-squared requires at least two rows.", call. = FALSE)
   }
   y_mean_ori <- mean(y)
-  sst <- sum((y - y_mean_ori)^2)
+  sst <- qshap_response_sst(y)
   if (!is.finite(sst)) {
     stop("R-squared requires a finite total sum of squares for y.", call. = FALSE)
   }
@@ -311,18 +312,23 @@ qshap_rsq_on_sample <- function(explainer, x, y, y_mean_ori, sst, local, sd_out,
   # Global-only workers return column sums instead of sending full matrices.
   if (ncore > 1L && !local) {
     loss_sum <- Reduce(`+`, lapply(chunks, `[[`, "sum"))
-    if (sd_out) loss_sumsq <- Reduce(`+`, lapply(chunks, `[[`, "sumsq"))
+    if (sd_out) {
+      # Combine within-chunk and between-chunk variation in the same coordinates.
+      origin <- chunks[[1L]]$origin
+      centers <- lapply(chunks, function(x) (x$origin - origin) + x$offset)
+      center <- Reduce(`+`, Map(function(x, mu) x$n * mu, chunks, centers)) / n
+      m2 <- Reduce(`+`, Map(function(x, mu) x$m2 + x$n * (mu - center)^2,
+                            chunks, centers))
+    }
   } else {
     loss_sum <- colSums(loss)
-    if (sd_out) loss_sumsq <- colSums(loss * loss)
+    if (sd_out) m2 <- qshap_loss_moments(loss)$m2
   }
 
   rsq <- -loss_sum / sst
   sd_rsq <- NULL
   if (sd_out) {
-    loss_mean <- loss_sum / n
-    loss_var <- pmax((loss_sumsq - n * loss_mean^2) / (n - 1L), 0)
-    sd_rsq <- sqrt(n * loss_var) / sst
+    sd_rsq <- sqrt((n / (n - 1L)) * m2) / sst
   }
   if (local) {
     return(list(rsq = rsq, loss = loss, local_rsq = -loss / sst, sd_rsq = sd_rsq))
@@ -382,14 +388,31 @@ qshap_parallel_loss_chunks <- function(explainer, x, y, y_mean_ori, local, sd_ou
   )
 }
 
+qshap_response_sst <- function(y) {
+  shifted <- y - as.double(y[1L])
+  sum((shifted - mean(shifted))^2)
+}
+
+# Center each column relative to its first loss so a large common offset
+# does not erase variation between observations.
+qshap_loss_moments <- function(loss) {
+  origin <- loss[1L, ]
+  offset <- m2 <- stats::setNames(numeric(ncol(loss)), colnames(loss))
+  for (j in seq_len(ncol(loss))) {
+    shifted <- loss[, j] - origin[j]
+    offset[j] <- mean(shifted)
+    m2[j] <- sum((shifted - offset[j])^2)
+  }
+  list(n = nrow(loss), origin = origin, offset = offset, m2 = m2)
+}
+
 # With static scheduling, each worker receives one chunk and its arguments.
 qshap_loss_chunk <- function(idx, explainer, features, y, y_mean_ori, local, sd_out) {
   chunk_loss <- qshap_loss(explainer, features[idx, , drop = FALSE], y[idx], y_mean_ori)
   if (local) return(chunk_loss)
-  list(
-    sum = colSums(chunk_loss),
-    sumsq = if (sd_out) colSums(chunk_loss^2) else NULL
-  )
+  result <- list(sum = colSums(chunk_loss))
+  if (sd_out) result <- c(result, qshap_loss_moments(chunk_loss))
+  result
 }
 
 #' Calculate Feature-Specific R-Squared Values

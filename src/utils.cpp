@@ -21,6 +21,15 @@ TreeSummary list_to_tree_summary(const Rcpp::List &tree_summary_list)
     summary.init_prediction = Rcpp::as<Eigen::VectorXd>(init_prediction_r);
 
     const int node_count = children_left_r.size();
+    if (tree_summary_list.containsElementNamed("roots")) {
+        summary.roots = Rcpp::as<std::vector<int>>(tree_summary_list["roots"]);
+        if (summary.roots.empty() || summary.roots.front() != 0)
+            Rcpp::stop("The first tree root must be zero");
+        for (size_t i = 1; i < summary.roots.size(); ++i) {
+            if (summary.roots[i] <= summary.roots[i - 1] || summary.roots[i] >= node_count)
+                Rcpp::stop("Tree roots must be increasing node indices");
+        }
+    }
     summary.split_rules.resize(node_count);
     const bool xgboost = tree_summary_list.containsElementNamed("xgboost_split") &&
         Rcpp::as<bool>(tree_summary_list["xgboost_split"]);
@@ -299,13 +308,13 @@ std::pair<Eigen::MatrixXd, Eigen::MatrixXi> weight(
     Eigen::VectorXd w = Eigen::VectorXd::Zero(d);
     Eigen::VectorXi met_feature = Eigen::VectorXi::Constant(d, -1);
 
-    traversal_weight(
-        x, 0, w,
-        summary_tree.children_left, summary_tree.children_right,
-        summary_tree.feature, summary_tree.threshold,
-        summary_tree.split_rules,
-        summary_tree.sample_weight, leaf_indices,
-        w_res, w_ind, 0, met_feature);
+    for (int root : summary_tree.roots) {
+        traversal_weight(
+            x, root, w,
+            summary_tree.children_left, summary_tree.children_right,
+            summary_tree.feature, summary_tree.threshold, summary_tree.split_rules,
+            summary_tree.sample_weight, leaf_indices, w_res, w_ind, 0, met_feature);
+    }
 
     return std::make_pair(w_res, w_ind);
 }

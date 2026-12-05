@@ -440,4 +440,85 @@ for (policy in c("Depthwise", "Lossguide")) {
   stopifnot(all(is.finite(loss)))
 }
 
+# Rows in the same leaf have the same prediction but can have different losses.
+local({
+  train <- cbind(signal = rep(c(-1, 1), each = 24L), unused = rep(c(-1, 1), 24L))
+  labels <- ifelse(train[, "signal"] < 0, 2, 6)
+  fit <- catboost::catboost.train(
+    catboost::catboost.load_pool(train, label = labels),
+    params = list(iterations = 1L, depth = 1L, learning_rate = 1, random_strength = 0,
+                  bootstrap_type = "No", allow_writing_files = FALSE, verbose = 0L,
+                  thread_count = 1L, loss_function = "RMSE")
+  )
+  rows <- train[c(1L, 2L, 1L, 25L, 26L, 25L, 26L, 2L), , drop = FALSE]
+  target <- c(5, 3, 2, 8, 4, 5, 6, 1)
+  pool <- catboost::catboost.load_pool(rows, label = target)
+  prediction <- catboost::catboost.predict(fit, pool)
+  native <- catboost::catboost.get_feature_importance(fit, pool, type = "ShapValues",
+                                                       thread_count = 1L)
+  baseline <- native[, ncol(native)]
+  expected <- cbind((target - prediction)^2 - (target - baseline)^2, 0)
+  expected_rsq <- -colSums(expected) / sum((target - mean(target))^2)
+
+  g <- gazer(fit)
+  x <- qshap:::catboost_qshap_matrix(rows, g$trees)
+  cached <- qshap:::catboost_qshap_r2_leaf_cached_nogroup(x, target, g$trees, g$base_score)
+  grouped <- qshap:::catboost_t0_grouped_fast(x, g$trees)
+  per_row <- rsq(g, rows, target, local = TRUE, sd_out = FALSE)
+  global <- rsq(g, rows, target, sd_out = FALSE)
+
+  stopifnot(all(native[, 2L] == 0), max(abs(rowSums(native) - prediction)) < 1e-9,
+            max(abs(grouped - native[, 1:2])) < 1e-9,
+            max(abs(per_row$loss - expected)) < 1e-9,
+            max(abs(cached$loss_sum - colSums(expected))) < 1e-9,
+            max(abs(cached$rsq - expected_rsq)) < 1e-9,
+            max(abs(global$rsq - expected_rsq)) < 1e-9)
+})
+
+
+# For rows in one leaf, changing the response by d changes a feature's loss
+# by -2 * d * T0. Its standard deviation is independent of any common offset.
+local({
+  train <- cbind(signal = rep(c(-1, 1), 16L), unused = 0)
+  pool <- catboost::catboost.load_pool(train, label = train[, "signal"])
+  delta <- seq(-6, 6, by = 2)
+  rows <- train[rep(2L, length(delta)), , drop = FALSE]
+  for (policy in c("SymmetricTree", "Depthwise")) {
+    model <- catboost::catboost.train(pool, params = list(
+      iterations = 1L, depth = 1L, learning_rate = 1, l2_leaf_reg = 0,
+      bootstrap_type = "No", random_strength = 0, logging_level = "Silent",
+      thread_count = 1L, grow_policy = policy, allow_writing_files = FALSE
+    ))
+    g <- gazer(model)
+    t0 <- catboost::catboost.get_feature_importance(
+      model, catboost::catboost.load_pool(rows), type = "ShapValues", thread_count = 1L
+    )[1L, 1:2]
+    expected <- 2 * abs(t0) * sqrt(length(delta)) * sd(delta) / sum((delta - mean(delta))^2)
+    stopifnot(expected[1L] > 0, expected[2L] == 0)
+    for (offset in c(0, 1e9)) {
+      y <- delta + offset
+      per_row <- rsq(g, rows, y, local = TRUE)
+      global <- rsq(g, rows, y)
+      stopifnot(max(abs(per_row$sd_rsq - expected)) < 1e-12,
+                max(abs(global$sd_rsq - expected)) < 1e-12)
+    }
+    # The exact mean lies between adjacent double values around 1e16.
+    narrow <- c(0, 0, 2, 2)
+    target <- 1e16 + narrow
+    expected_sd <- 2 * abs(t0) * sqrt(4) * sd(narrow) / 4
+    four <- rows[1:4, , drop = FALSE]
+    stats <- qshap:::qshap_catboost_fast_global_stats(g, four, target)
+    per_row <- rsq(g, four, target, local = TRUE)
+    stopifnot(abs(stats$SST - 4) < 1e-12, max(abs(stats$sd_rsq - expected_sd)) < 1e-12,
+              all(per_row$local_rsq == -per_row$loss / 4))
+    if (policy == "SymmetricTree") {
+      cached <- qshap:::catboost_qshap_r2_leaf_cached_nogroup(four, target, g$trees, g$base_score)
+      stopifnot(abs(cached$SST - 4) < 1e-12, all(cached$rsq == -cached$loss_sum / 4))
+    }
+    # Persisted explainers without tree-summary caches still use the fitted model.
+    g$tree_summaries <- NULL
+    stopifnot(max(abs(rsq(g, rows, y, local = TRUE)$sd_rsq - expected)) < 1e-12)
+  }
+})
+
 message("CatBoost SymmetricTree, Depthwise, and Lossguide validation passed.")

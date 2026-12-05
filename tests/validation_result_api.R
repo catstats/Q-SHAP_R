@@ -33,6 +33,23 @@ broken <- result
 broken$feature_names <- "a"
 expect_error(local_rsq(broken), "feature labels")
 
+loss_matrix <- cbind(unused = c(0, 0, 0), signal = c(2, -1, -4))
+local_matrix <- -loss_matrix / 5
+printed <- qshap_result(colSums(local_matrix), feature_names = colnames(local_matrix),
+                        n_samples = 3L, loss = loss_matrix, local_rsq = local_matrix)
+lines <- capture.output(returned <- withVisible(print(printed, n = 1L)))
+stopifnot(identical(returned$value, printed), !returned$visible,
+          any(grepl("signal", lines)), !any(grepl("unused", lines)),
+          any(grepl("1 more features", lines, fixed = TRUE)))
+
+expect_error(qshap_result(1:2, feature_names = "one"), "feature_names")
+expect_error(qshap_result(1:2, n_features = 3L), "n_features")
+expect_error(qshap_result(1:2, loss = data.frame(a = letters[1:2], b = 1:2)), "numeric matrix")
+expect_error(qshap_result(1:2, loss = matrix(1, 3, 1)), "n_features columns")
+expect_error(qshap_result(1:2, n_samples = 4L, local_rsq = local_matrix), "n_samples rows")
+expect_error(qshap_result(1:2, loss = loss_matrix, local_rsq = local_matrix[1:2, ]),
+             "identical dimensions")
+
 set.seed(20261113)
 X <- matrix(rnorm(48L * 3L), ncol = 3L,
             dimnames = list(NULL, c("a", "b", "c")))
@@ -115,3 +132,26 @@ if (isTRUE(parallel::detectCores() >= 2L)) {
     }
   }
 }
+
+
+# Use a non-CatBoost model to exercise the global PSOCK aggregation. The first
+# chunk is constant, the second varies, and all rows fall into the same leaf.
+local({
+  train <- cbind(signal = rep(c(-1, 1), 16L), unused = 0)
+  booster <- xgboost::xgb.train(
+    list(objective = "reg:squarederror", max_depth = 1L, eta = 1, lambda = 0,
+         base_score = 0, nthread = 1L),
+    xgboost::xgb.DMatrix(train, label = train[, "signal"]), nrounds = 1L, verbose = 0L
+  )
+  delta <- c(0, 0, 0, 0, 2, 2, 3)
+  rows <- train[rep(2L, length(delta)), , drop = FALSE]
+  incoming <- predict(booster, rows, predcontrib = TRUE)[1L, 1:2]
+  expected <- 2 * abs(incoming) * sqrt(length(delta)) * sd(delta) / sum((delta - mean(delta))^2)
+  cores <- if (isTRUE(parallel::detectCores() >= 2L)) 1:2 else 1L
+  for (workers in cores) {
+    for (local_rows in c(FALSE, TRUE)) {
+      out <- rsq(gazer(booster), rows, 1e9 + delta, ncore = workers, local = local_rows)
+      stopifnot(max(abs(out$sd_rsq - expected)) < 1e-12)
+    }
+  }
+})

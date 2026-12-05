@@ -31,8 +31,9 @@ vis <- new.env(parent = emptyenv())
   if (nm %in% c("blues","greens","reds","purples","oranges")) {
     return(grDevices::hcl.colors(n, palette = tools::toTitleCase(nm)))
   }
-  if (nm %in% c("pastel1","pastel2")) {
-    return(grDevices::hcl.colors(n, palette = paste("Pastel", substr(nm, 7, 7))))
+  if (nm == "pastel1") return(grDevices::hcl.colors(n, palette = "Pastel 1"))
+  if (nm == "pastel2") {
+    return(grDevices::colorRampPalette(grDevices::palette.colors(palette = "Pastel 2"))(n))
   }
   viridisLite::viridis(n)
 }
@@ -319,6 +320,10 @@ vis$loss <- function(
   loss <- as.matrix(loss)
 
   if (!is.null(save_ind)) {
+    if (!is.numeric(save_ind) || length(save_ind) != 1L || !is.finite(save_ind) ||
+        save_ind != floor(save_ind) || save_ind < 1L || save_ind > nrow(loss)) {
+      stop("save_ind must be a valid one-based observation index.", call. = FALSE)
+    }
     save_name <- paste0(save_prefix, " ", save_ind)
     vis$rsq(
       loss[save_ind, ],
@@ -328,6 +333,7 @@ vis$loss <- function(
       decimal = decimal,
       xtitle = xtitle,
       ytitle = ytitle,
+      cutoff = -Inf,
       save_name = save_name
     )
     return(invisible(NULL))
@@ -341,7 +347,7 @@ vis$loss <- function(
         shiny::numericInput("i", "Sample index", value = 1, min = 1, max = nrow(loss), step = 1),
         shiny::checkboxInput("horizontal", "Horizontal", value = FALSE),
         shiny::numericInput("max_feature", "Maximum features", value = min(10, ncol(loss)), min = 1, max = ncol(loss), step = 1),
-        shiny::numericInput("cutoff", "Cutoff", value = 0, step = 0.01)
+        shiny::numericInput("cutoff", "Cutoff", value = min(0, loss, na.rm = TRUE), step = 0.01)
       ),
       shiny::mainPanel(
         shiny::plotOutput("plt", height = "420px")
