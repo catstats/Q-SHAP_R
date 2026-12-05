@@ -1,0 +1,94 @@
+name: Test coverage
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  coverage:
+    name: R and C++ coverage
+    runs-on: ubuntu-24.04
+    env:
+      OMP_NUM_THREADS: "1"
+      OPENBLAS_NUM_THREADS: "1"
+      R_KEEP_PKG_SOURCE: "yes"
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: r-lib/actions/setup-r@v2
+        with:
+          use-public-rspm: true
+      - uses: r-lib/actions/setup-r-dependencies@v2
+        with:
+          extra-packages: any::covr, any::remotes, any::xml2
+          needs: coverage
+      - name: Install the CatBoost R backend
+        shell: Rscript {0}
+        run: |
+          options(timeout = 180)
+          remotes::install_url(
+            "https://github.com/catboost/catboost/releases/download/v1.2.10/catboost-R-linux-x86_64-1.2.10.tgz",
+            upgrade = "never"
+          )
+          stopifnot(requireNamespace("catboost", quietly = TRUE))
+      - name: Run the package tests with coverage
+        run: Rscript .github/scripts/coverage.R "$RUNNER_TEMP"
+      - name: Show failing R tests
+        if: failure()
+        run: |
+          if [[ -d "$RUNNER_TEMP/qshap-covr" ]]; then
+            find "$RUNNER_TEMP/qshap-covr" -name '*.Rout.fail' -print -exec tail -n 100 {} +
+          fi
+      - name: Upload the coverage report
+        uses: actions/upload-artifact@v7
+        with:
+          name: coverage-report
+          path: ${{ runner.temp }}/qshap-coverage
+          if-no-files-found: error
+
+  publish-badges:
+    name: Publish coverage badges
+    needs: coverage
+    if: >-
+      github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
+      && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    concurrency:
+      group: coverage-badges
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          name: coverage-report
+          path: ${{ runner.temp }}/qshap-coverage
+      - name: Update the coverage-badges branch
+        run: |
+          default_tip=$(git ls-remote origin "$GITHUB_REF" | cut -f1)
+          if [[ "$default_tip" != "$GITHUB_SHA" ]]; then
+            echo "A newer default branch commit is available."
+            exit 0
+          fi
+
+          badge_ref=refs/heads/coverage-badges
+          if [[ -n "$(git ls-remote origin "$badge_ref")" ]]; then
+            git fetch --no-tags origin "$badge_ref"
+            git switch --detach FETCH_HEAD
+          else
+            git switch --orphan coverage-badges
+          fi
+
+          cp "$RUNNER_TEMP/qshap-coverage/"*-badge.json .
+          git add -- *-badge.json
+          if ! git diff --cached --quiet; then
+            git -c user.name='github-actions[bot]' \
+              -c user.email='41898282+github-actions[bot]@users.noreply.github.com' \
+              commit -m "Update coverage badges for $GITHUB_SHA"
+            git push origin "HEAD:$badge_ref"
+          fi
