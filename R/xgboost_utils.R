@@ -3,68 +3,84 @@
 NULL
 
 
-# Loss implementation for xgboost model
+xgb_round_boundaries <- function(model, count, model_json = NULL) {
+  if (is.null(model_json)) {
+    raw_model <- xgboost::xgb.save.raw(model, raw_format = "json")
+    model_json <- jsonlite::fromJSON(rawToChar(raw_model), simplifyVector = FALSE)
+  }
+  learner <- model_json$learner
+  params <- learner$learner_model_param
+  if (any(as.integer(c(params$num_target, params$num_class)) > 1L)) {
+    stop("Q-SHAP requires a single-output XGBoost model")
+  }
+  gb <- learner$gradient_booster
+  layout <- if (is.null(gb$model)) gb$gbtree_model else gb$model
+  ptr <- as.integer(unlist(layout$iteration_indptr))
+  rounds <- length(model)
+  if (!length(ptr) && rounds > 0L && count > 0L && count %% rounds == 0L) {
+    ptr <- seq.int(0L, count, by = count %/% rounds)
+  }
+  if (length(ptr) != rounds + 1L || ptr[1L] != 0L ||
+      ptr[length(ptr)] != count || any(diff(ptr) <= 0L)) {
+    stop("Invalid XGBoost tree boundaries for boosting rounds")
+  }
+  ptr
+}
+
+# Pool leaves across the round so the quadratic term includes cross-tree pairs.
+xgb_round_summary <- function(trees) {
+  if (length(trees) == 1L) return(trees[[1L]])
+  counts <- vapply(trees, `[[`, integer(1L), "node_count")
+  roots <- c(0L, cumsum(counts[-length(counts)]))
+  combine <- function(field) unlist(lapply(trees, `[[`, field), use.names = FALSE)
+  children <- function(field) {
+    unlist(Map(function(tree, offset) {
+      child <- tree[[field]]
+      branch <- child >= 0L
+      child[branch] <- child[branch] + offset
+      child
+    }, trees, roots), use.names = FALSE)
+  }
+  summary <- tree_summary(
+    children_left = children("children_left"), children_right = children("children_right"),
+    feature = combine("feature"), feature_uniq = sort(unique(combine("feature_uniq"))),
+    threshold = combine("threshold"), max_depth = max(combine("max_depth")),
+    sample_weight = combine("sample_weight"), init_prediction = combine("init_prediction"),
+    node_count = sum(counts), default_left = combine("default_left"), xgboost_split = TRUE
+  )
+  summary$roots <- roots
+  summary
+}
+
 #' @keywords internal
 qshap_loss_xgboost <- function(explainer, x, y, y_mean_ori = NULL) {
   model <- explainer$model
-  store_v_invc <- explainer$store_v_invc
-  store_z <- explainer$store_z
   base_score <- explainer$base_score
-  xgb_trees <- explainer$trees # This is a list of simple_tree objects
-  tree_summaries <- explainer$tree_summaries
-  if (is.null(tree_summaries)) {
-    tree_summaries <- lapply(xgb_trees, summarize_tree)
-  }
-  
-  num_tree <- length(xgb_trees)
-  
-  if (!is.matrix(x)) {
-    x <- as.matrix(x)
-  }
-  n <- nrow(x)
-  p <- ncol(x)
-  loss <- matrix(0, nrow = n, ncol = p)
+  summaries <- explainer$tree_summaries
+  if (is.null(summaries)) summaries <- lapply(explainer$trees, summarize_tree)
+  ptr <- explainer$xgb_round_ptr
+  if (is.null(ptr)) ptr <- xgb_round_boundaries(model, length(summaries))
+
+  x <- as.matrix(x)
+  loss <- matrix(0, nrow = nrow(x), ncol = ncol(x))
+  cum_pred <- rep(base_score, nrow(x))
+  rounds <- length(ptr) - 1L
   pb <- if (interactive()) progress::progress_bar$new(
-      format = "Progress [:bar] :current/:total (:percent)",
-      total = num_tree,
-      clear = FALSE,
-      width = 60
-    ) else NULL
+    format = "Progress [:bar] :current/:total (:percent)", total = rounds,
+    clear = FALSE, width = 60
+  ) else NULL
 
-  cum_pred <- rep(base_score, n)
-  # XGBoost R uses 0-based indexing for iterationrange with exclusive end
-  # c(0, 1) = tree 0 only, c(0, 2) = trees 0+1, etc.
-  # Note: c(0, n) and c(1, n) are equivalent (both give trees 0 to n-1)
-  # also enable slicing by tree index
-
-  # XGBoost R uses 1-based indexing for model list !!!!
-  # https://xgboost.readthedocs.io/en/stable/tutorials/slicing_model.html
-
-  for (i in seq_len(num_tree)) { # i is the 1-based loop index; tree index is i-1 (0-based)
-  
+  for (i in seq_len(rounds)) {
     if (!is.null(pb)) pb$tick()
-
-    local_res <- y - cum_pred
-
-    shap_tree_i <- stats::predict(model[i], x, predcontrib = TRUE)
-    tree_pred <- rowSums(shap_tree_i) - base_score
-    T0_x_tree <- shap_tree_i[, -ncol(shap_tree_i), drop = FALSE]
-    summary_tree <- tree_summaries[[i]]
-    
-    # Call C++ loss_treeshap with per-tree SHAP values (T0_x_tree) and correct residuals (local_res)
-    # The learning rate for individual XGBoost trees in this SHAP context is effectively 1.0,
-    # as tree outputs are already scaled.
-    current_tree_loss <- loss_treeshap(x, local_res, summary_tree, store_v_invc, store_z, T0_x_tree, 1.0)
-    
-    if (i == 1) {
-      loss <- current_tree_loss
-    } else {
-      loss <- loss + current_tree_loss
-    }
-
-    cum_pred <- cum_pred + tree_pred
+    indices <- seq.int(ptr[i] + 1L, ptr[i + 1L])
+    summary <- xgb_round_summary(summaries[indices])
+    shap <- stats::predict(model[i], x, predcontrib = TRUE)
+    loss <- loss + loss_treeshap(
+      x, y - cum_pred, summary, explainer$store_v_invc, explainer$store_z,
+      shap[, -ncol(shap), drop = FALSE], 1
+    )
+    cum_pred <- cum_pred + (rowSums(shap) - base_score)
   }
-  
   loss
 }
 

@@ -90,6 +90,7 @@ gazer.xgb.Booster <- function(model, ...) {
     store_v_invc = store_complex_v_invc(max_depth * 2),
     store_z = store_complex_root(max_depth * 2)
   )
+  explainer$xgb_round_ptr <- xgb_round_boundaries(model, length(xgb_trees), model_json)
 
   explainer <- cache_tree_summaries(explainer)
   

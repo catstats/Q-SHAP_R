@@ -45,6 +45,7 @@ struct TreeSummary {
     Eigen::VectorXd sample_weight;
     Eigen::VectorXd init_prediction;
     std::vector<SplitRule> split_rules;
+    std::vector<int> roots{0};
     int node_count;
 };
 
