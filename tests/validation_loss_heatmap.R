@@ -95,6 +95,18 @@ if (requireNamespace("ggplot2", quietly = TRUE)) {
       loss = loss_matrix,
       local_rsq = local_rsq_matrix
     )
+    loss_only <- qshap_result(local_importance, feature_names = colnames(loss_matrix),
+                              n_samples = nrow(loss_matrix), loss = loss_matrix)
+    fallback <- plot_loss_heatmap(loss_only)
+    direct <- plot_loss_heatmap(local_rsq_matrix, quantity = "local_rsq")
+    missing_local <- tryCatch(plot_loss_heatmap(loss_only, quantity = "local_rsq"), error = identity)
+    missing_heatmap <- tryCatch(plot(qshap_result(1:2), type = "heatmap"), error = identity)
+    stopifnot(identical(fallback$labels$title, "Observation-level loss contributions"),
+              isTRUE(all.equal(sort(fallback$data$contribution), sort(as.vector(loss_matrix)))),
+              isTRUE(all.equal(sort(direct$data$contribution), sort(as.vector(local_rsq_matrix)))),
+              inherits(missing_local, "error"), grepl("local_rsq", conditionMessage(missing_local)),
+              inherits(missing_heatmap, "error"), grepl("local=TRUE", conditionMessage(missing_heatmap)))
+
     dispatched_plot <- plot(local_result, type = "heatmap")
     alias_plot <- plot(local_result, type = "loss_heatmap")
     raw_loss_plot <- plot(local_result, type = "heatmap", quantity = "loss")

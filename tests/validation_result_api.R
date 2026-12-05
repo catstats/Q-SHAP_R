@@ -33,6 +33,23 @@ broken <- result
 broken$feature_names <- "a"
 expect_error(local_rsq(broken), "feature labels")
 
+loss_matrix <- cbind(unused = c(0, 0, 0), signal = c(2, -1, -4))
+local_matrix <- -loss_matrix / 5
+printed <- qshap_result(colSums(local_matrix), feature_names = colnames(local_matrix),
+                        n_samples = 3L, loss = loss_matrix, local_rsq = local_matrix)
+lines <- capture.output(returned <- withVisible(print(printed, n = 1L)))
+stopifnot(identical(returned$value, printed), !returned$visible,
+          any(grepl("signal", lines)), !any(grepl("unused", lines)),
+          any(grepl("1 more features", lines, fixed = TRUE)))
+
+expect_error(qshap_result(1:2, feature_names = "one"), "feature_names")
+expect_error(qshap_result(1:2, n_features = 3L), "n_features")
+expect_error(qshap_result(1:2, loss = data.frame(a = letters[1:2], b = 1:2)), "numeric matrix")
+expect_error(qshap_result(1:2, loss = matrix(1, 3, 1)), "n_features columns")
+expect_error(qshap_result(1:2, n_samples = 4L, local_rsq = local_matrix), "n_samples rows")
+expect_error(qshap_result(1:2, loss = loss_matrix, local_rsq = local_matrix[1:2, ]),
+             "identical dimensions")
+
 set.seed(20261113)
 X <- matrix(rnorm(48L * 3L), ncol = 3L,
             dimnames = list(NULL, c("a", "b", "c")))
