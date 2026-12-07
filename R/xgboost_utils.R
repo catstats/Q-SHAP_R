@@ -120,8 +120,7 @@ qshap_loss_xgboost <- function(explainer, x, y, y_mean_ori = NULL) {
 }
 
 
-# Formats an xgboost model into a list of simple_tree objects
-# Becareful that this part is different from the Python version, we scale leaf weights here 
+# Formats an xgboost model into a list of simple_tree objects.
 #' @keywords internal
 xgb_formatter <- function(model_json, max_depth) {
   # model_json can be:
@@ -144,27 +143,29 @@ xgb_formatter <- function(model_json, max_depth) {
     tr <- trees_data[[i]]
     xgb_check_numeric_split_types(tr)
 
-    # base_weights in XGBoost JSON are already the final tree outputs (eta-scaled during training)
-    # Do NOT scale again here - the values are ready to use as-is
-    base_w <- as.numeric(unlist(tr$base_weights))
-    # Preserve XGBoost's raw split thresholds and learned missing directions.
-    # The shared traversal applies float32 strict-less routing for these trees.
-    threshold <- as.numeric(unlist(tr[["split_conditions"]]))
+    # The "split_conditions" field of scalar trees represent split thresholds for internal
+    # split nodes and leaf values scaled by the learning rate. The "base_weights" field
+    # represents unscaled weights.
+    children_left <- as.integer(unlist(tr$left_children))
+    leaf <- children_left == -1L
+    split_conditions <- as.numeric(unlist(tr$split_conditions))
+    value <- as.numeric(unlist(tr$base_weights))
+    value[leaf] <- split_conditions[leaf]
     default_left_raw <- tr[["default_left"]]
     default_left <- if (is.null(default_left_raw)) {
-      rep.int(FALSE, length(threshold))
+      rep.int(FALSE, length(split_conditions))
     } else {
       as.logical(unlist(default_left_raw))
     }
 
     out[[i]] <- simple_tree(
-      children_left  = as.integer(unlist(tr$left_children)),
+      children_left  = children_left,
       children_right = as.integer(unlist(tr$right_children)),
       feature        = as.integer(unlist(tr$split_indices)),
-      threshold      = threshold,
+      threshold      = split_conditions,
       max_depth      = as.integer(max_depth),
       n_node_samples = as.numeric(unlist(tr$sum_hessian)),
-      value          = base_w,
+      value          = value,
       node_count     = as.integer(tr[["tree_param"]][["num_nodes"]]),
       default_left   = default_left,
       xgboost_split  = TRUE
