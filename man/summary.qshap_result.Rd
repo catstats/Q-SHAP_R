@@ -38,3 +38,4 @@ s$features
 s$rsq_distribution
 print(s, n = 2, digits = 4)
 }
+\keyword{internal}

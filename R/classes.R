@@ -1,4 +1,4 @@
-#' S3 Class Constructors and Methods for qshap
+#' S3 class constructors and methods for qshap
 #'
 #' This file contains formal S3 class definitions, constructors, validators,
 #' and methods for the qshap package objects.
@@ -133,6 +133,7 @@ simple_tree <- function(children_left,
 #' @return The input \code{x} is returned invisibly. Called primarily for its
 #'   side effect of printing a summary of the \code{simple_tree} object to the
 #'   console.
+#' @keywords internal
 #' @export
 print.simple_tree <- function(x, ...) {
   cat("<simple_tree>\n")
@@ -267,6 +268,7 @@ tree_summary <- function(children_left,
 #' @return The input \code{x} is returned invisibly. Called primarily for its
 #'   side effect of printing a summary of the \code{tree_summary} object to the
 #'   console.
+#' @keywords internal
 #' @export
 print.tree_summary <- function(x, ...) {
   cat("<tree_summary>\n")
@@ -370,6 +372,7 @@ validate_qshap_tree_explainer <- function(x) {
 #' @return The input \code{x} is returned invisibly. Called primarily for its
 #'   side effect of printing a summary of the \code{qshap_tree_explainer} object
 #'   to the console.
+#' @keywords internal
 #' @export
 print.qshap_tree_explainer <- function(x, ...) {
   cat("<qshap_tree_explainer>\n")
@@ -397,6 +400,7 @@ print.qshap_tree_explainer <- function(x, ...) {
 #'   The original model and cached numerical arrays are not included. Summary
 #'   values retain their numerical precision; an empty ensemble has missing
 #'   node-count summary statistics.
+#' @keywords internal
 #' @export
 summary.qshap_tree_explainer <- function(object, ...) {
   node_counts <- vapply(object$trees, function(tree) {
@@ -427,6 +431,7 @@ summary.qshap_tree_explainer <- function(object, ...) {
 #' @param digits Integer number of significant digits to display, from 1 to 22.
 #' @param ... Additional arguments (currently unused).
 #' @return The summary object \code{x}, invisibly.
+#' @keywords internal
 #' @export
 print.summary.qshap_tree_explainer <- function(x, digits = 6L, ...) {
   validate_summary_digits(digits)
@@ -598,6 +603,7 @@ qshap_result <- function(rsq,
 #' @return The input \code{x} is returned invisibly. Called primarily for its
 #'   side effect of printing a summary of the \code{qshap_result} object to the
 #'   console.
+#' @keywords internal
 #' @export
 print.qshap_result <- function(x, n = 10, ...) {
   cat("<qshap_result>\n")
@@ -662,6 +668,7 @@ print.qshap_result <- function(x, n = 10, ...) {
 #' s$features
 #' s$rsq_distribution
 #' print(s, n = 2, digits = 4)
+#' @keywords internal
 #' @export
 summary.qshap_result <- function(object, ...) {
   rsq <- object$rsq
@@ -697,6 +704,7 @@ summary.qshap_result <- function(object, ...) {
 #' @param digits Integer number of significant digits to display, from 1 to 22.
 #' @param ... Additional arguments passed to the feature table's print method.
 #' @return The summary object \code{x}, invisibly.
+#' @keywords internal
 #' @export
 print.summary.qshap_result <- function(x, n = 10L, digits = 6L, ...) {
   validate_summary_digits(digits)
@@ -758,6 +766,7 @@ validate_summary_digits <- function(digits) {
 #' @param ... Additional arguments (currently unused)
 #' @return A \code{data.frame} with columns \code{feature} (character) and
 #'   \code{rsq} (numeric), sorted by \code{rsq} in decreasing order.
+#' @keywords internal
 #' @export
 as.data.frame.qshap_result <- function(x, row.names = NULL, optional = FALSE, ...) {
   df <- data.frame(

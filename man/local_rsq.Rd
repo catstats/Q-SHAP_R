@@ -4,7 +4,7 @@
 \alias{local_rsq}
 \alias{local_rsq.default}
 \alias{local_rsq.qshap_result}
-\title{Extract Local Contributions to the Global R-squared Decomposition}
+\title{Extract local contributions to the global R-squared decomposition}
 \usage{
 local_rsq(x, ...)
 
@@ -24,7 +24,7 @@ A numeric matrix with observations in rows and features in columns.
   contributions to the global decomposition, not individual R-squared values.
 }
 \description{
-Extract Local Contributions to the Global R-squared Decomposition
+Extract local contributions to the global R-squared decomposition
 }
 \details{
 The accessor reports an error when local contributions were not

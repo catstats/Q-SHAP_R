@@ -57,8 +57,10 @@ remotes::install_local(".", dependencies = NA, upgrade = "never")
 Or, from the directory containing the source archive:
 
 ```r
-remotes::install_local("qshap_3.0.0.tar.gz", dependencies = NA, upgrade = "never")
+remotes::install_local("qshap_3.1.0.tar.gz", dependencies = NA, upgrade = "never")
 ```
+
+The examples using `summary(tree)` and `feature_rsq(result)` use qshap 3.1.0.
 
 Local source installation requires the R development tools for your platform,
 including a C++ compiler.
@@ -109,6 +111,7 @@ explainer <- gazer(model)
 # Return the first tree already stored by gazer
 tree <- get_tree(explainer, 1)
 print(tree)
+head(summary(tree))
 
 # Calculate feature-specific R^2 values using the rsq() wrapper
 # This returns a qshap_result object with enhanced formatting
@@ -131,13 +134,13 @@ loss_matrix <- loss(explainer, X, y)
 
 # Request both local decompositions
 local_result <- rsq(explainer, X, y, local = TRUE)
-raw_loss <- local_result$loss
+raw_loss <- loss(explainer, X, y)
 
 # Observation-level contributions to the global R² decomposition
 local_contributions <- local_rsq(local_result)
 stopifnot(isTRUE(all.equal(
   colSums(local_contributions),
-  unname(local_result$rsq),
+  feature_rsq(local_result),
   check.attributes = FALSE
 )))
 
@@ -155,7 +158,7 @@ sst <- sum((y - mean(y))^2)
 sse <- sum((y - ypred)^2)
 model_rsq <- 1 - sse/sst
 
-print(paste("Total R^2:", round(sum(result$rsq), 4)))
+print(paste("Total R^2:", round(sum(feature_rsq(result)), 4)))
 print(paste("Model R^2:", round(model_rsq, 4)))
 
 # Visualize feature-specific R^2
@@ -220,7 +223,7 @@ model_rsq <- 1 - sse/sst
 
 # Print results
 print(result)
-print(paste("Total R^2:", round(sum(result$rsq), 4)))
+print(paste("Total R^2:", round(sum(feature_rsq(result)), 4)))
 print(paste("Model R^2:", round(model_rsq, 4)))
 
 # Visualize
@@ -296,7 +299,7 @@ sst <- sum((y - mean(y))^2)
 sse <- sum((y - ypred)^2)
 model_rsq <- 1 - sse/sst
 
-print(paste("Total R²:", round(sum(result$rsq), 4)))
+print(paste("Total R²:", round(sum(feature_rsq(result)), 4)))
 print(paste("Model R²:", round(model_rsq, 4)))
 
 # Visualize
@@ -408,6 +411,7 @@ Stores Q-SHAP R² results with rich metadata and convenient methods.
 ```r
 # Use rsq() to calculate feature-specific R² values
 result <- rsq(explainer, X, y)
+feature_rsq(result)  # Named contributions in feature order
 
 # Print top contributing features (default: top 10)
 print(result)

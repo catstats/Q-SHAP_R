@@ -811,6 +811,19 @@ catboost_formatter <- function(model, max_depth = NULL) {
   attr(result, "max_depth") <- max(1L, actual_max_depth)
   attr(result, "catboost_tree_type") <- tree_type
 
+  features_info <- model_json$features_info
+  features <- c(float_features, features_info$categorical_features,
+                features_info$text_features, features_info$embedding_features)
+  feature_indices <- unlist(lapply(features, `[[`, "flat_feature_index"), use.names = FALSE)
+  feature_names <- unlist(lapply(features, `[[`, "feature_id"), use.names = FALSE)
+  if (is.numeric(feature_indices) && length(feature_indices) == length(features) &&
+      has_training_feature_names(feature_names, length(features))) {
+    feature_order <- order(feature_indices)
+    if (isTRUE(all(feature_indices[feature_order] == seq_along(features) - 1L))) {
+      attr(result, "training_feature_names") <- feature_names[feature_order]
+    }
+  }
+
   split_nodes <- lapply(result, function(tree) {
     if (identical(tree_type, "oblivious")) {
       if (tree$max_depth <= 0L) return(integer())

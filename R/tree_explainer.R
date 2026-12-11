@@ -5,7 +5,7 @@
 #' @useDynLib qshap, .registration = TRUE
 NULL
 
-#' Create a QSHAP Tree Explainer
+#' Create a Q-SHAP tree explainer
 #' 
 #' Creates an explainer object for computing feature-specific Shapley values
 #' from a trained tree ensemble model. Supports XGBoost, LightGBM, and
@@ -33,6 +33,14 @@ NULL
 #'
 #' @export
 gazer <- function(model, max_depth = NULL, base_score = NULL, ...) {
+  if (!is.null(max_depth) && (!is_integer_value(max_depth) || max_depth < 1L)) {
+    stop("max_depth must be a positive integer", call. = FALSE)
+  }
+  if (!is.null(base_score) &&
+      (!is.numeric(base_score) || is.complex(base_score) ||
+       length(base_score) != 1L || !is.finite(base_score))) {
+    stop("base_score must be a finite numeric scalar", call. = FALSE)
+  }
   UseMethod("gazer")
 }
 
@@ -91,6 +99,14 @@ gazer.xgb.Booster <- function(model, ...) {
   explainer$xgb_round_ptr <- xgb_round_boundaries(model, length(xgb_trees), model_json)
   explainer$xgb_numeric_splits_checked <- TRUE
 
+  model_feature_count <- as.integer(model_json$learner$learner_model_param$num_feature)
+  if (length(model_feature_count) == 1L && !is.na(model_feature_count)) {
+    explainer$n_features <- model_feature_count
+    model_feature_names <- unlist(model_json$learner$feature_names, use.names = FALSE)
+    if (has_training_feature_names(model_feature_names, model_feature_count)) {
+      explainer$training_feature_names <- model_feature_names
+    }
+  }
   explainer <- cache_tree_summaries(explainer)
   
   validate_qshap_tree_explainer(explainer)
@@ -114,6 +130,7 @@ gazer.lgb.Booster <- function(model, max_depth = NULL, ...) {
     store_v_invc = store_complex_v_invc(max_depth * 2),
     store_z = store_complex_root(max_depth * 2)
   )
+  explainer$training_feature_names <- attr(lgb_trees, "training_feature_names")
 
   explainer <- cache_tree_summaries(explainer)
   
@@ -154,6 +171,7 @@ gazer.catboost.Model <- function(model, max_depth = NULL, ...) {
     store_v_invc = store_complex_v_invc(max_depth * 2),
     store_z = store_complex_root(max_depth * 2)
   )
+  explainer$training_feature_names <- attr(cb_trees, "training_feature_names")
 
   explainer <- cache_tree_summaries(explainer)
 
@@ -167,10 +185,11 @@ gazer.catboost.Model <- function(model, max_depth = NULL, ...) {
 
 #' @export
 gazer.default <- function(model, ...) {
-  stop(sprintf("gazer not implemented for class %s", class(model)[1]))
+  stop("gazer() expects a fitted xgb.Booster, lgb.Booster, or catboost.Model. Received ",
+       paste(class(model), collapse = "/"), call. = FALSE)
 }
 
-#' Calculate Q-SHAP Loss Contributions
+#' Calculate Q-SHAP loss contributions
 #' 
 #' Computes the feature-specific loss contributions using Q-SHAP decomposition.
 #' This is an internal function typically called by \code{rsq()}.
@@ -198,7 +217,7 @@ qshap_loss.qshap_tree_explainer <- function(explainer, x, y, y_mean_ori = NULL) 
   )
 }
 
- #' Calculate Feature-Specific R-Squared Values
+ #' Calculate feature-specific R-squared values
  #' 
  #' Computes feature-specific R-squared values using Q-SHAP decomposition.
  #' Supports parallel processing and sampling for large datasets.
@@ -248,18 +267,26 @@ qshap_loss.qshap_tree_explainer <- function(explainer, x, y, y_mean_ori = NULL) 
 qshap_rsq <- function(explainer, x, y, local = FALSE, nsample = NULL, sd_out = TRUE,
                       nfrac = NULL, random_state = 42,
                       ncore = 1L) {
-  n <- nrow(x)
-  if (length(y) != n) {
-    stop("y must have one value per row of x.", call. = FALSE)
+  data <- prepare_qshap_data(explainer, x, y)
+  x <- data$x
+  y <- data$y
+  if (!is_logical_value(local)) {
+    stop("local must be TRUE or FALSE", call. = FALSE)
   }
+  if (!is_logical_value(sd_out)) {
+    stop("sd_out must be TRUE or FALSE", call. = FALSE)
+  }
+  if (!is_integer_value(ncore) || (ncore != -1L && ncore < 1L)) {
+    stop("ncore must be a positive integer or -1", call. = FALSE)
+  }
+  n <- nrow(x)
 
   if (!is.null(nsample)) {
-    if (!is.numeric(nsample) || length(nsample) != 1L || !is.finite(nsample) ||
-        nsample != floor(nsample) || nsample < 2L || nsample >= n) {
+    if (!is_integer_value(nsample) || nsample < 2L || nsample >= n) {
       stop("nsample must be an integer from 2 to one less than the number of rows.", call. = FALSE)
     }
   } else if (!is.null(nfrac)) {
-    if (!is.numeric(nfrac) || length(nfrac) != 1L || !is.finite(nfrac) ||
+    if (!is.numeric(nfrac) || is.complex(nfrac) || length(nfrac) != 1L || !is.finite(nfrac) ||
         nfrac <= 0 || nfrac >= 1) {
       stop("nfrac must be a number strictly between 0 and 1.", call. = FALSE)
     }
@@ -270,6 +297,9 @@ qshap_rsq <- function(explainer, x, y, local = FALSE, nsample = NULL, sd_out = T
   }
 
   if (!is.null(nsample)) {
+    if (!is_integer_value(random_state)) {
+      stop("random_state must be an integer seed", call. = FALSE)
+    }
     set.seed(random_state)
     sample_idx <- sample.int(n, nsample, replace = FALSE)
     x <- x[sample_idx, , drop = FALSE]
@@ -414,7 +444,7 @@ qshap_loss_chunk <- function(idx, explainer, features, y, y_mean_ori, local, sd_
   result
 }
 
-#' Calculate Feature-Specific R-Squared Values
+#' Calculate feature-specific R-squared values
 #'
 #' Computes feature-specific R-squared values using Q-SHAP decomposition,
 #' returning a \code{qshap_result} object with better formatting and additional metadata.
@@ -424,6 +454,7 @@ qshap_loss_chunk <- function(idx, explainer, features, y, y_mean_ori, local, sd_
 #' Results have the single class \code{qshap_result}, which supplies print,
 #' summary, data-frame, plotting, and local-contribution methods. Use \code{local_rsq()}
 #' to extract labeled observation-level contributions when \code{local = TRUE}.
+#' Use \code{\link{feature_rsq}} for the named global contribution vector.
 #'
 #' @inheritParams qshap_rsq
 #' @param feature_names Character vector of feature names. If NULL, uses column names from x.
@@ -475,7 +506,11 @@ rsq <- function(explainer, x, y, feature_names = NULL, local = FALSE, nsample = 
                 sd_out = TRUE, nfrac = NULL,
                 random_state = 42, ncore = 1L) {
   
-  # Call qshap_rsq
+  if (!is.null(feature_names) &&
+      (!is.character(feature_names) || anyNA(feature_names) ||
+       !identical(length(feature_names), ncol(x)))) {
+    stop("feature_names must contain one nonmissing character label per column of x", call. = FALSE)
+  }
   result <- qshap_rsq(
     explainer = explainer,
     x = x,
@@ -516,7 +551,7 @@ rsq <- function(explainer, x, y, feature_names = NULL, local = FALSE, nsample = 
   return(result)
 }
 
-#' Alias for rsq
+#' Alias for the feature decomposition
 #'
 #' This is a convenience alias for \code{rsq()} that provides a shorter
 #' function name for calculating feature-specific R-squared values.
@@ -546,7 +581,7 @@ qshap <- function(explainer, x, y, feature_names = NULL, local = FALSE,
       nfrac = nfrac, random_state = random_state, ncore = ncore)
 }
 
-#' Alias for qshap_loss
+#' Calculate observation-level loss contributions
 #'
 #' This is a convenience alias for \code{qshap_loss()} that provides a shorter
 #' function name for calculating feature-specific loss contributions.
@@ -569,5 +604,11 @@ qshap <- function(explainer, x, y, feature_names = NULL, local = FALSE,
 #' @seealso \code{\link{qshap_loss}}
 #' @export
 loss <- function(explainer, x, y, y_mean_ori = NULL) {
-  qshap_loss(explainer, x, y, y_mean_ori)
+  data <- prepare_qshap_data(explainer, x, y)
+  if (!is.null(y_mean_ori) &&
+      (!is.numeric(y_mean_ori) || is.complex(y_mean_ori) ||
+       length(y_mean_ori) != 1L || !is.finite(y_mean_ori))) {
+    stop("y_mean_ori must be a finite numeric scalar", call. = FALSE)
+  }
+  qshap_loss(explainer, data$x, data$y, y_mean_ori)
 }

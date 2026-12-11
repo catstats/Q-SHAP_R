@@ -22,3 +22,4 @@ A \code{data.frame} with columns \code{feature} (character) and
 \description{
 Coercion method to data.frame for qshap_result
 }
+\keyword{internal}

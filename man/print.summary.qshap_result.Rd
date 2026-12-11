@@ -22,3 +22,4 @@ The summary object \code{x}, invisibly.
 \description{
 Print a Q-SHAP result summary
 }
+\keyword{internal}

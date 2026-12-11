@@ -2,7 +2,7 @@
 #' @importFrom scales label_percent
 NULL
 
-#' Visualization Module for Q-SHAP Results
+#' Visualization methods for Q-SHAP results
 #' 
 #' An environment containing visualization functions for Q-SHAP results.
 #' Access functions using \code{vis$rsq()}, \code{vis$elbow()}, etc.
@@ -53,6 +53,7 @@ vis <- new.env(parent = emptyenv())
 #' @return A ggplot2 object (invisibly).
 #'
 #' @method plot qshap_result
+#' @keywords internal
 #' @export
 plot.qshap_result <- function(x, y = NULL,
                           type = c("rsq", "elbow", "cumu", "gcorr", "hist", "density", "loss", "heatmap", "loss_heatmap"), ...) {

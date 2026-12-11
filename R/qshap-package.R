@@ -1,4 +1,4 @@
-#' Calculating Feature-Specific R-Squared Values for Boosting Trees
+#' Feature-specific R-squared values for boosting trees
 #'
 #' The qshap package computes feature-specific R-squared values using Shapley
 #' decomposition of the total R-squared for boosting trees built in \pkg{xgboost} and \pkg{lightgbm}.
@@ -20,7 +20,7 @@
 #' includes built-in support for multi-core processing.
 #'
 #' @author
-#' Steven He, Zhongli Jiang, Min Zhang, Dabao Zhang
+#' Zhongli Jiang, Steven He, Dabao Zhang
 #'
 #' @references
 #' Zhongli Jiang, Min Zhang, and Dabao Zhang. 2025. Fast 

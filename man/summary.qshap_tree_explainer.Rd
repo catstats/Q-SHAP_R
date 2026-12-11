@@ -25,3 +25,4 @@ A list of class \code{summary.qshap_tree_explainer}, containing
 Computes a separate, programmatically accessible model summary. Printing is
 handled by \code{print.summary.qshap_tree_explainer()}.
 }
+\keyword{internal}

@@ -2,7 +2,7 @@
 % Please edit documentation in R/tree_explainer.R
 \name{loss}
 \alias{loss}
-\title{Alias for qshap_loss}
+\title{Calculate observation-level loss contributions}
 \usage{
 loss(explainer, x, y, y_mean_ori = NULL)
 }

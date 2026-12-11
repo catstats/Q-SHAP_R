@@ -2,7 +2,7 @@
 % Please edit documentation in R/classes.R
 \name{qshap-classes}
 \alias{qshap-classes}
-\title{S3 Class Constructors and Methods for qshap}
+\title{S3 class constructors and methods for qshap}
 \description{
 This file contains formal S3 class definitions, constructors, validators,
 and methods for the qshap package objects.

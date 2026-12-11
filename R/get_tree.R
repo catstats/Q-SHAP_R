@@ -1,10 +1,10 @@
-#' Return a Tree Stored by Gazer
+#' Return a tree from a Q-SHAP explainer
 #'
 #' @param explainer A Q-SHAP explainer created by \code{gazer()}.
 #' @param tree One-based index of the tree to return.
 #'
 #' @return The stored \code{simple_tree} object, containing the low-level tree
-#'   fields and retaining its tree class and print method.
+#'   fields and retaining its tree class. Use \code{summary()} for a data frame of nodes.
 #' @details The generic rejects unsupported explainer classes. The method for
 #'   \code{qshap_tree_explainer} validates the stored tree list and requires a
 #'   finite, scalar, one-based integer index within that list.

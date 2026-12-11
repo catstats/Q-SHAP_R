@@ -2,7 +2,7 @@
 % Please edit documentation in R/tree_explainer.R
 \name{qshap_rsq}
 \alias{qshap_rsq}
-\title{Calculate Feature-Specific R-Squared Values}
+\title{Calculate feature-specific R-squared values}
 \usage{
 qshap_rsq(
   explainer,

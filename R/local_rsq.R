@@ -1,4 +1,4 @@
-#' Extract Local Contributions to the Global R-squared Decomposition
+#' Extract local contributions to the global R-squared decomposition
 #'
 #' @param x A result returned by \code{rsq(..., local = TRUE)}.
 #' @param ... Additional arguments (currently unused).

@@ -2,7 +2,7 @@
 % Please edit documentation in R/tree_explainer.R
 \name{qshap}
 \alias{qshap}
-\title{Alias for rsq}
+\title{Alias for the feature decomposition}
 \usage{
 qshap(
   explainer,

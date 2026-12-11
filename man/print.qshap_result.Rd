@@ -21,3 +21,4 @@ The input \code{x} is returned invisibly. Called primarily for its
 \description{
 Print method for qshap_result
 }
+\keyword{internal}

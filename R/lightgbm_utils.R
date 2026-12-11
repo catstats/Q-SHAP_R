@@ -126,7 +126,7 @@ lgb_formatter <- function(lgb_model, max_depth) {
       )
     }
 
-    lapply(seq_len(num_trees), function(tree_idx) {
+    trees <- lapply(seq_len(num_trees), function(tree_idx) {
       tree_structure_df <- tree_info_df[tree_idx, ]$tree_structure
       if (!is.data.frame(tree_structure_df) || nrow(tree_structure_df) != 1L) {
         stop("Tree ", tree_idx, " does not contain exactly one root node")
@@ -134,6 +134,12 @@ lgb_formatter <- function(lgb_model, max_depth) {
 
       lgb_tree_to_simple(tree_structure_df[1, ], max_depth)
     })
+    feature_names <- parsed_model$feature_names
+    if (has_training_feature_names(feature_names, parsed_model$max_feature_idx + 1L) &&
+        !identical(feature_names, paste0("Column_", seq_along(feature_names) - 1L))) {
+      attr(trees, "training_feature_names") <- feature_names
+    }
+    trees
   }, error = function(e) {
     stop(
       "Failed to parse the fitted LightGBM trees exactly; ",

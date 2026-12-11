@@ -3,7 +3,7 @@
 \docType{package}
 \name{qshap-package}
 \alias{qshap-package}
-\title{Calculating Feature-Specific R-Squared Values for Boosting Trees}
+\title{Feature-specific R-squared values for boosting trees}
 \description{
 The qshap package computes feature-specific R-squared values using Shapley
 decomposition of the total R-squared for boosting trees built in \pkg{xgboost} and \pkg{lightgbm}.
@@ -50,6 +50,6 @@ Useful links:
 
 }
 \author{
-Steven He, Zhongli Jiang, Min Zhang, Dabao Zhang
+Zhongli Jiang, Steven He, Dabao Zhang
 }
 \keyword{internal}

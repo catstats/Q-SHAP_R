@@ -4,7 +4,7 @@
 \alias{get_tree}
 \alias{get_tree.default}
 \alias{get_tree.qshap_tree_explainer}
-\title{Return a Tree Stored by Gazer}
+\title{Return a tree from a Q-SHAP explainer}
 \usage{
 get_tree(explainer, tree = 1L)
 
@@ -19,10 +19,10 @@ get_tree(explainer, tree = 1L)
 }
 \value{
 The stored \code{simple_tree} object, containing the low-level tree
-  fields and retaining its tree class and print method.
+  fields and retaining its tree class. Use \code{summary()} for a data frame of nodes.
 }
 \description{
-Return a Tree Stored by Gazer
+Return a tree from a Q-SHAP explainer
 }
 \details{
 The generic rejects unsupported explainer classes. The method for

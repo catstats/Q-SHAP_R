@@ -2,7 +2,7 @@
 % Please edit documentation in R/tree_explainer.R
 \name{qshap_loss}
 \alias{qshap_loss}
-\title{Calculate Q-SHAP Loss Contributions}
+\title{Calculate Q-SHAP loss contributions}
 \usage{
 qshap_loss(explainer, x, y, y_mean_ori = NULL)
 }

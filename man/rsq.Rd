@@ -2,7 +2,7 @@
 % Please edit documentation in R/tree_explainer.R
 \name{rsq}
 \alias{rsq}
-\title{Calculate Feature-Specific R-Squared Values}
+\title{Calculate feature-specific R-squared values}
 \usage{
 rsq(
   explainer,
@@ -71,6 +71,7 @@ methods for easier analysis.
 Results have the single class \code{qshap_result}, which supplies print,
 summary, data-frame, plotting, and local-contribution methods. Use \code{local_rsq()}
 to extract labeled observation-level contributions when \code{local = TRUE}.
+Use \code{\link{feature_rsq}} for the named global contribution vector.
 }
 \details{
 The \code{local_rsq} matrix contains local contributions on the R-squared

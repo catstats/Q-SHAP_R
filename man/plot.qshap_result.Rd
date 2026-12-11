@@ -30,3 +30,4 @@ A ggplot2 object (invisibly).
 This S3 method enables `plot(x, ...)` where `x` is a `qshap_result` object.
 It dispatches to the visualization functions in `vis`.
 }
+\keyword{internal}

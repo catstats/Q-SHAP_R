@@ -1,12 +1,12 @@
 Package: qshap
 Type: Package
 Title: Fast Calculation of Feature Contributions in Boosting Trees
-Version: 3.0.0
-Date: 2026-11-19
+Version: 3.1.0
+Date: 2026-12-08
 Authors@R: c(
-    person("Steven", "He", role = "aut", email = "hess1@uci.edu"),
     person("Zhongli", "Jiang", role = c("aut", "cre"),
            email = "zhongli.jiang.stats@gmail.com"),
+    person("Steven", "He", role = "aut", email = "hess1@uci.edu"),
     person("Dabao", "Zhang", role = "aut", email = "zdb969@hs.uci.edu"))
 Description: Computes feature-specific R-squared (R2) contributions for
     boosting tree models using a Shapley-value-based decomposition of the
@@ -34,6 +34,7 @@ Imports: Rcpp (>= 1.0.14),
  methods,
  progress
 Suggests: shiny
+Enhances: catboost
 LinkingTo: Rcpp,
  RcppEigen
 Config/roxygen2/version: 8.1.0

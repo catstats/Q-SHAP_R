@@ -19,3 +19,4 @@ The input \code{x} is returned invisibly. Called primarily for its
 \description{
 Print method for simple_tree
 }
+\keyword{internal}

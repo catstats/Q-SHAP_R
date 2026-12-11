@@ -2,7 +2,7 @@
 % Please edit documentation in R/tree_explainer.R
 \name{gazer}
 \alias{gazer}
-\title{Create a QSHAP Tree Explainer}
+\title{Create a Q-SHAP tree explainer}
 \usage{
 gazer(model, max_depth = NULL, base_score = NULL, ...)
 }
