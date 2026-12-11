@@ -26,6 +26,7 @@ jobs:
       - uses: r-lib/actions/setup-r-dependencies@v2
         with:
           extra-packages: any::covr, any::remotes, any::xml2, catboost=?ignore
+          install-pandoc: false
           needs: coverage
       - name: Install the CatBoost R backend
         shell: Rscript {0}
