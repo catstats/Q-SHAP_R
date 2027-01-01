@@ -230,7 +230,7 @@ local({
 nodes <- summary(get_tree(g))
 stopifnot(
   is.data.frame(nodes),
-  identical(nodes$node, seq_len(nrow(nodes)) - 1L),
+  identical(nodes$node, seq_len(nrow(nodes))),
   all(is.na(nodes$threshold[is.na(nodes$left)])),
   identical(feature_rsq(fitted), fitted$rsq),
   isTRUE(all.equal(colSums(local_rsq(fitted)), feature_rsq(fitted)))

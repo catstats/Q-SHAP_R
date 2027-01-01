@@ -26,7 +26,7 @@ unsupported_node_model <- list(
   current_iter = function() 1L,
   dump_model = function() {
     jsonlite::toJSON(
-      list(tree_info = list(list(
+      list(objective = "regression", tree_info = list(list(
         tree_index = 0L,
         num_leaves = 1L,
         tree_structure = list(unknown_node = 1L)

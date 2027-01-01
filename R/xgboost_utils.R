@@ -121,7 +121,6 @@ qshap_loss_xgboost <- function(explainer, x, y, y_mean_ori = NULL) {
 
 
 # Formats an xgboost model into a list of simple_tree objects
-# Becareful that this part is different from the Python version, we scale leaf weights here 
 #' @keywords internal
 xgb_formatter <- function(model_json, max_depth) {
   # model_json can be:
@@ -144,12 +143,14 @@ xgb_formatter <- function(model_json, max_depth) {
     tr <- trees_data[[i]]
     xgb_check_numeric_split_types(tr)
 
-    # base_weights in XGBoost JSON are already the final tree outputs (eta-scaled during training)
-    # Do NOT scale again here - the values are ready to use as-is
+    # Preserve internal weights. At leaves split_conditions stores the
+    # actual output even when base_weights omits learning-rate shrinkage.
+    left <- as.integer(unlist(tr$left_children))
     base_w <- as.numeric(unlist(tr$base_weights))
     # Preserve XGBoost's raw split thresholds and learned missing directions.
     # The shared traversal applies float32 strict-less routing for these trees.
     threshold <- as.numeric(unlist(tr[["split_conditions"]]))
+    base_w[left == -1L] <- threshold[left == -1L]
     default_left_raw <- tr[["default_left"]]
     default_left <- if (is.null(default_left_raw)) {
       rep.int(FALSE, length(threshold))
@@ -158,7 +159,7 @@ xgb_formatter <- function(model_json, max_depth) {
     }
 
     out[[i]] <- simple_tree(
-      children_left  = as.integer(unlist(tr$left_children)),
+      children_left  = left,
       children_right = as.integer(unlist(tr$right_children)),
       feature        = as.integer(unlist(tr$split_indices)),
       threshold      = threshold,

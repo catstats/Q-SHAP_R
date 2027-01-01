@@ -11,6 +11,8 @@ NULL
 #' from a trained tree ensemble model. Supports XGBoost, LightGBM, and
 #' CatBoost models. XGBoost and LightGBM trees must use numeric threshold
 #' splits. Categorical columns are allowed when the trees use only numeric splits.
+#' Use squared-error regression with XGBoost (\code{reg:squarederror}),
+#' LightGBM (\code{regression} or an L2 alias), or CatBoost (\code{RMSE}).
 #' 
 #' @param model A model object of class \code{xgboost} or \code{xgb.Booster} from \pkg{xgboost}, class \code{lgb.Booster} from \pkg{lightgbm}, or class \code{catboost.Model} from \pkg{catboost}
 #' @param max_depth Maximum depth of trees, extracted from \code{model} by default.
@@ -54,6 +56,9 @@ gazer.xgb.Booster <- function(model, ...) {
 
 
   model_json <- xgb_read_model(model)
+  if (!identical(model_json$learner$objective$name, "reg:squarederror")) {
+    stop("qshap requires XGBoost objective='reg:squarederror'.", call. = FALSE)
+  }
 
   # For version 3.1.3.1 and later, we can get max_depth from attributes
   max_depth <- if (!is.null(attributes(model)$params$max_depth)) attributes(model)$params$max_depth else 6

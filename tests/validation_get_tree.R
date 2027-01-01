@@ -56,3 +56,19 @@ local({
   broken$threshold <- broken$threshold[-1L]
   expect_error(qshap:::validate_tree_summary(broken), "node vectors")
 })
+
+nodes <- summary(tree)
+stopifnot(identical(nodes$node, 1:3), nodes$left[1] == 2L,
+          nodes$right[1] == 3L, nodes$feature[1] == 1L,
+          all(is.na(nodes$feature[-1])), tree$feature[1] == 0L)
+
+named <- explainer
+named$trees[[1L]]$feature[1L] <- 7L
+named$training_feature_names <- c(paste0("x", 1:7), "median_income")
+named_nodes <- summary(get_tree(named))
+stopifnot(
+  identical(named_nodes$feature, c("median_income", NA_character_, NA_character_)),
+  identical(named$trees[[1L]]$feature[1L], 7L),
+  is.null(attr(named$trees[[1L]], "feature_names")),
+  identical(summary(named$trees[[1L]])$feature, c(8L, NA_integer_, NA_integer_))
+)

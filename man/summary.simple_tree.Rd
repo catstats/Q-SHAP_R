@@ -12,8 +12,10 @@
 \item{...}{Additional arguments (currently unused).}
 }
 \value{
-A data frame with one row per node. Node and feature indices are
-  zero-based. Leaves have missing child indices and split fields.
+A data frame with one row per node and one-based node indices.
+  The feature column shows training feature names when available and
+  one-based column indices otherwise. Leaves have missing child indices
+  and split fields.
   \code{cover} is the stored node weight, which can depend on the backend.
 }
 \description{

@@ -117,6 +117,9 @@ lgb_formatter <- function(lgb_model, max_depth) {
     }
     dump_json <- lgb_model$dump_model()
     parsed_model <- jsonlite::fromJSON(dump_json)
+    if (!identical(parsed_model$objective, "regression")) {
+      stop("qshap requires LightGBM objective='regression' or an L2 alias.", call. = FALSE)
+    }
     tree_info_df <- parsed_model$tree_info
 
     if (!is.data.frame(tree_info_df) || nrow(tree_info_df) != num_trees) {

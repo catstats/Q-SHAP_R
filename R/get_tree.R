@@ -32,5 +32,6 @@ get_tree.qshap_tree_explainer <- function(explainer, tree = 1L) {
   }
   stored <- trees[[as.integer(tree)]]
   validate_simple_tree(stored)
+  attr(stored, "feature_names") <- explainer[["training_feature_names"]]
   stored
 }

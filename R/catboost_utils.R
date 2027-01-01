@@ -772,6 +772,10 @@ catboost_formatter <- function(model, max_depth = NULL) {
     )
   }
 
+  if (!identical(model_json$model_info$params$loss_function$type, "RMSE")) {
+    stop("qshap requires CatBoost loss_function='RMSE'.", call. = FALSE)
+  }
+
   float_features <- model_json$features_info$float_features
   if (is.null(float_features)) float_features <- list()
 

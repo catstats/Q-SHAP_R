@@ -25,6 +25,8 @@ Creates an explainer object for computing feature-specific Shapley values
 from a trained tree ensemble model. Supports XGBoost, LightGBM, and
 CatBoost models. XGBoost and LightGBM trees must use numeric threshold
 splits. Categorical columns are allowed when the trees use only numeric splits.
+Use squared-error regression with XGBoost (\code{reg:squarederror}),
+LightGBM (\code{regression} or an L2 alias), or CatBoost (\code{RMSE}).
 }
 \examples{
 library(xgboost)

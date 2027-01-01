@@ -70,12 +70,24 @@ if (requireNamespace("xgboost", quietly = TRUE)) {
     verbosity = 0L
   )
 
-  binary_explainer <- gazer(model_binary)
+  error <- tryCatch(gazer(model_binary), error = identity)
+  stopifnot(inherits(error, "error"), grepl("reg:squarederror", conditionMessage(error)))
+
+  # Test fractional covers directly without treating a classifier as a regressor.
   node_covers <- unlist(lapply(
-    binary_explainer[["trees"]],
+    qshap:::xgb_formatter(model_binary, 1L),
     function(tree) tree[["n_node_samples"]]
   ), use.names = FALSE)
 
   stopifnot(is.double(node_covers))
   stopifnot(any(abs(node_covers - round(node_covers)) > 1e-6))
 }
+
+# Simulate a model export with unshrunk base weights at the leaves.
+stump <- list(left_children = c(1L, -1L, -1L), right_children = c(2L, -1L, -1L),
+              split_indices = c(0L, 0L, 0L), split_conditions = c(0.5, -3, 6),
+              sum_hessian = c(10, 5, 5), base_weights = c(1, -10, 20),
+              tree_param = list(num_nodes = "3"))
+export <- list(learner = list(gradient_booster = list(model = list(trees = list(stump)))))
+parsed <- qshap:::xgb_formatter(export, 1L)[[1L]]
+stopifnot(identical(parsed$value, c(1, -3, 6)), parsed$threshold[1L] == 0.5)
