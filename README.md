@@ -57,10 +57,10 @@ remotes::install_local(".", dependencies = NA, upgrade = "never")
 Or, from the directory containing the source archive:
 
 ```r
-remotes::install_local("qshap_3.1.0.tar.gz", dependencies = NA, upgrade = "never")
+remotes::install_local("qshap_3.1.1.tar.gz", dependencies = NA, upgrade = "never")
 ```
 
-The examples using `summary(tree)` and `feature_rsq(result)` use qshap 3.1.0.
+The examples using `summary(tree)` and `feature_rsq(result)` use qshap 3.1.1.
 
 Local source installation requires the R development tools for your platform,
 including a C++ compiler.
